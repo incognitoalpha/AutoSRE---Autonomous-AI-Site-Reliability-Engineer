@@ -637,9 +637,6 @@ V4__add_incident_embedding_column.sql
 **✅ VERIFICATION GATE M0:**
 - [x] M0-VG: Run `docker compose up -d`. Verify all containers reach `healthy` status. Confirm Kafka topics exist (`kafka-topics.sh --list`). Confirm pgvector extension is enabled (`SELECT * FROM pg_extension WHERE extname='vector'`). Confirm Flyway migrations applied (`flyway info`).
 
-**✅ VERIFICATION GATE M0:**
-- [ ] M0-VG: Run `docker compose up -d`. Verify all containers reach `healthy` status. Confirm Kafka topics exist (`kafka-topics.sh --list`). Confirm pgvector extension is enabled (`SELECT * FROM pg_extension WHERE extname='vector'`). Confirm Flyway migrations applied (`flyway info`).
-
 ---
 
 ### MILESTONE 1 — `anomaly-detection-service`
