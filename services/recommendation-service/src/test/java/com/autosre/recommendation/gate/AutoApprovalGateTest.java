@@ -52,14 +52,14 @@ class AutoApprovalGateTest {
     }
 
     @Test
-    void testProcess_Approved() {
+    void testProcessApproved() {
         ApprovalGate.ApprovalDecision decision = gate.process(plan);
         assertEquals(ApprovalGate.ApprovalDecision.APPROVED, decision);
         verify(producer).publishApproved(plan);
     }
 
     @Test
-    void testProcess_LowConfidence() {
+    void testProcessLowConfidence() {
         ApprovalGate.RemediationPlanWrapper lowConfPlan = new ApprovalGate.RemediationPlanWrapper(
                 plan.planId(), plan.agentId(), plan.alertId(), plan.serviceId(),
                 plan.actionsJson(), plan.riskLevel(), 0.85, plan.tier()
@@ -71,7 +71,7 @@ class AutoApprovalGateTest {
     }
 
     @Test
-    void testProcess_Exception() {
+    void testProcessException() {
         doThrow(new RuntimeException("Kafka error")).when(producer).publishApproved(any());
 
         ApprovalGate.ApprovalDecision decision = gate.process(plan);

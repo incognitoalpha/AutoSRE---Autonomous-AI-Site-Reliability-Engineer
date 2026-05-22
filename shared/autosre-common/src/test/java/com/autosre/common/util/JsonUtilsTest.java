@@ -1,6 +1,5 @@
 package com.autosre.common.util;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -10,25 +9,25 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class JsonUtilsTest {
 
     @Test
-    void testToJson_Success() {
+    void testToJsonSuccess() {
         TestObject obj = new TestObject("test", 123);
         String json = JsonUtils.toJson(obj);
         assertEquals("{\"name\":\"test\",\"value\":123}", json);
     }
 
     @Test
-    void testToJson_Null() {
+    void testToJsonNull() {
         String json = JsonUtils.toJson(null);
         assertEquals("null", json);
     }
 
     @Test
-    void testToJson_Exception() {
+    void testToJsonException() {
         // A self-referencing object will cause a JsonProcessingException
         class SelfReferencing {
             public SelfReferencing self = this;
         }
-        
+
         RuntimeException exception = assertThrows(RuntimeException.class, () -> {
             JsonUtils.toJson(new SelfReferencing());
         });
@@ -36,7 +35,7 @@ class JsonUtilsTest {
     }
 
     @Test
-    void testFromJson_Success() {
+    void testFromJsonSuccess() {
         String json = "{\"name\":\"test\",\"value\":123}";
         TestObject obj = JsonUtils.fromJson(json, TestObject.class);
         assertNotNull(obj);
@@ -45,9 +44,9 @@ class JsonUtilsTest {
     }
 
     @Test
-    void testFromJson_InvalidJson() {
+    void testFromJsonInvalidJson() {
         String invalidJson = "{\"name\":\"test\","; // missing end brace
-        
+
         RuntimeException exception = assertThrows(RuntimeException.class, () -> {
             JsonUtils.fromJson(invalidJson, TestObject.class);
         });
@@ -60,5 +59,5 @@ class JsonUtilsTest {
     }
 
     // A simple record for testing serialization/deserialization
-    record TestObject(String name, int value) {}
+    record TestObject(String name, int value) { }
 }

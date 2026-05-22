@@ -67,7 +67,7 @@ class AsyncApprovalGateTest {
     }
 
     @Test
-    void testProcess_Success() {
+    void testProcessSuccess() {
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
 
         ApprovalGate.ApprovalDecision decision = gate.process(plan);
@@ -77,7 +77,7 @@ class AsyncApprovalGateTest {
     }
 
     @Test
-    void testProcess_RedisFailure() {
+    void testProcessRedisFailure() {
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         doThrow(new RuntimeException("Redis down")).when(valueOperations).set(any(), any(), any(Duration.class));
 
@@ -87,13 +87,13 @@ class AsyncApprovalGateTest {
     }
 
     @Test
-    void testIsVetoed_True() {
+    void testIsVetoedTrue() {
         when(redisTemplate.hasKey("autosre:pending:async:veto:" + plan.planId())).thenReturn(true);
         assertTrue(gate.isVetoed(plan.planId()));
     }
 
     @Test
-    void testIsVetoed_False() {
+    void testIsVetoedFalse() {
         when(redisTemplate.hasKey("autosre:pending:async:veto:" + plan.planId())).thenReturn(false);
         assertFalse(gate.isVetoed(plan.planId()));
     }
@@ -108,7 +108,7 @@ class AsyncApprovalGateTest {
     }
 
     @Test
-    void testGetPendingPlan_Found() {
+    void testGetPendingPlanFound() {
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         when(valueOperations.get("autosre:pending:async:" + plan.planId())).thenReturn(plan);
 
@@ -118,7 +118,7 @@ class AsyncApprovalGateTest {
     }
 
     @Test
-    void testGetPendingPlan_NotFound() {
+    void testGetPendingPlanNotFound() {
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         when(valueOperations.get("autosre:pending:async:" + plan.planId())).thenReturn(null);
 
@@ -128,7 +128,7 @@ class AsyncApprovalGateTest {
     }
 
     @Test
-    void testCheckAndPublish_Vetoed() {
+    void testCheckAndPublishVetoed() {
         when(redisTemplate.hasKey("autosre:pending:async:veto:" + plan.planId())).thenReturn(true);
 
         gate.checkAndPublish(plan.planId());
@@ -137,7 +137,7 @@ class AsyncApprovalGateTest {
     }
 
     @Test
-    void testCheckAndPublish_NotFound() {
+    void testCheckAndPublishNotFound() {
         when(redisTemplate.hasKey("autosre:pending:async:veto:" + plan.planId())).thenReturn(false);
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         when(valueOperations.get("autosre:pending:async:" + plan.planId())).thenReturn(null);
@@ -148,7 +148,7 @@ class AsyncApprovalGateTest {
     }
 
     @Test
-    void testCheckAndPublish_Success() {
+    void testCheckAndPublishSuccess() {
         when(redisTemplate.hasKey("autosre:pending:async:veto:" + plan.planId())).thenReturn(false);
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         when(valueOperations.get("autosre:pending:async:" + plan.planId())).thenReturn(plan);
@@ -160,7 +160,7 @@ class AsyncApprovalGateTest {
     }
 
     @Test
-    void testCheckAndPublish_Exception() {
+    void testCheckAndPublishException() {
         when(redisTemplate.hasKey("autosre:pending:async:veto:" + plan.planId())).thenReturn(false);
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         when(valueOperations.get("autosre:pending:async:" + plan.planId())).thenReturn(plan);

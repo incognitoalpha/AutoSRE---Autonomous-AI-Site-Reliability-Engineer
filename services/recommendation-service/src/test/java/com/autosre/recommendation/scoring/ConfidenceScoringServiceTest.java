@@ -15,55 +15,55 @@ class ConfidenceScoringServiceTest {
     }
 
     @Test
-    void testComputeScore_Default() {
+    void testComputeScoreDefault() {
         double score = scoringService.computeScore(0.5, "unknown", false, false, 0);
         assertEquals(0.5, score, 0.001);
     }
 
     @Test
-    void testComputeScore_NullRootCause() {
+    void testComputeScoreNullRootCause() {
         double score = scoringService.computeScore(0.5, null, false, false, 0);
         assertEquals(0.5, score, 0.001);
     }
 
     @Test
-    void testComputeScore_RunbookMatch() {
+    void testComputeScoreRunbookMatch() {
         double score = scoringService.computeScore(0.5, "unknown", true, false, 0);
         assertEquals(0.65, score, 0.001); // 0.5 + 0.15
     }
 
     @Test
-    void testComputeScore_LowResolutionRate() {
+    void testComputeScoreLowResolutionRate() {
         scoringService.recordResolution("network_issue", false);
         scoringService.recordResolution("network_issue", false);
         scoringService.recordResolution("network_issue", false);
         scoringService.recordResolution("network_issue", false);
-        
+
         double score = scoringService.computeScore(0.8, "network_issue", false, false, 0);
         // Current implementation penalized by 0.20 if resolutionRate < 0.8
-        assertEquals(0.6, score, 0.001); 
+        assertEquals(0.6, score, 0.001);
     }
 
     @Test
-    void testComputeScore_SimilarIncidents() {
+    void testComputeScoreSimilarIncidents() {
         double score = scoringService.computeScore(0.5, "unknown", false, false, 2);
         assertEquals(0.6, score, 0.001); // 0.5 + 0.10
     }
 
     @Test
-    void testComputeScore_CriticalSeverity() {
+    void testComputeScoreCriticalSeverity() {
         double score = scoringService.computeScore(0.5, "unknown", false, true, 0);
         assertEquals(0.55, score, 0.001); // 0.5 + 0.05
     }
 
     @Test
-    void testComputeScore_BoundedToMax() {
+    void testComputeScoreBoundedToMax() {
         double score = scoringService.computeScore(0.9, "unknown", true, true, 5);
         assertEquals(1.0, score, 0.001);
     }
 
     @Test
-    void testComputeScore_BoundedToMin() {
+    void testComputeScoreBoundedToMin() {
         double score = scoringService.computeScore(0.0, "network_issue", false, false, 0);
         // network_issue starts at 0.70 < 0.8 -> penalty of 0.2
         assertEquals(0.0, score, 0.001);
@@ -79,7 +79,7 @@ class ConfidenceScoringServiceTest {
     }
 
     @Test
-    void testGetResolutionRate_Unknown() {
+    void testGetResolutionRateUnknown() {
         assertEquals(0.5, scoringService.getResolutionRate("unknown_issue"), 0.001);
     }
 }

@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.Cursor;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -18,11 +17,9 @@ import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -56,7 +53,7 @@ class AsyncApprovalPollerTest {
     }
 
     @Test
-    void testPollExpiredPlans_NoKeys() {
+    void testPollExpiredPlansNoKeys() {
         Cursor<String> cursor = mock(Cursor.class);
         when(cursor.hasNext()).thenReturn(false);
         when(redisTemplate.scan(any(ScanOptions.class))).thenReturn(cursor);
@@ -68,7 +65,7 @@ class AsyncApprovalPollerTest {
     }
 
     @Test
-    void testPollExpiredPlans_WithExpiredAndNotExpired() {
+    void testPollExpiredPlansWithExpiredAndNotExpired() {
         String key1 = "autosre:pending:async:" + planId1;
         String key2 = "autosre:pending:async:" + planId2;
 
@@ -97,7 +94,7 @@ class AsyncApprovalPollerTest {
     }
 
     @Test
-    void testPollExpiredPlans_Vetoed() {
+    void testPollExpiredPlansVetoed() {
         String key1 = "autosre:pending:async:" + planId1;
 
         Cursor<String> cursor = mock(Cursor.class);
@@ -117,7 +114,7 @@ class AsyncApprovalPollerTest {
     }
 
     @Test
-    void testPollExpiredPlans_InvalidType() {
+    void testPollExpiredPlansInvalidType() {
         String key1 = "autosre:pending:async:" + planId1;
 
         Cursor<String> cursor = mock(Cursor.class);
@@ -139,7 +136,7 @@ class AsyncApprovalPollerTest {
     }
 
     @Test
-    void testPollExpiredPlans_ExceptionOnPublish() {
+    void testPollExpiredPlansExceptionOnPublish() {
         String key1 = "autosre:pending:async:" + planId1;
 
         Cursor<String> cursor = mock(Cursor.class);
@@ -163,7 +160,7 @@ class AsyncApprovalPollerTest {
     }
 
     @Test
-    void testPollExpiredPlans_InvalidUUID() {
+    void testPollExpiredPlansInvalidUuid() {
         String keyInvalid = "autosre:pending:async:invalid-uuid";
 
         Cursor<String> cursor = mock(Cursor.class);

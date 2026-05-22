@@ -15,19 +15,19 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class TimeUtilsTest {
 
     @Test
-    void testFormatIso_Success() {
+    void testFormatIsoSuccess() {
         Instant instant = Instant.ofEpochMilli(1609459200000L); // 2021-01-01T00:00:00Z
         String iso = TimeUtils.formatIso(instant);
         assertEquals("2021-01-01T00:00:00Z", iso);
     }
 
     @Test
-    void testFormatIso_Null() {
+    void testFormatIsoNull() {
         assertEquals("", TimeUtils.formatIso(null));
     }
 
     @Test
-    void testParseIso_Success() {
+    void testParseIsoSuccess() {
         String iso = "2021-01-01T00:00:00Z";
         Instant instant = TimeUtils.parseIso(iso);
         assertNotNull(instant);
@@ -35,26 +35,26 @@ class TimeUtilsTest {
     }
 
     @Test
-    void testParseIso_NullOrBlank() {
+    void testParseIsoNullOrBlank() {
         assertNull(TimeUtils.parseIso(null));
         assertNull(TimeUtils.parseIso(""));
         assertNull(TimeUtils.parseIso("   "));
     }
 
     @Test
-    void testParseIso_Invalid() {
+    void testParseIsoInvalid() {
         assertThrows(DateTimeParseException.class, () -> TimeUtils.parseIso("not-a-date"));
     }
 
     @Test
-    void testDurationMs_Success() {
+    void testDurationMsSuccess() {
         Instant start = Instant.ofEpochMilli(1000);
         Instant end = Instant.ofEpochMilli(5000);
         assertEquals(4000, TimeUtils.durationMs(start, end));
     }
 
     @Test
-    void testDurationMs_NullStartOrEnd() {
+    void testDurationMsNullStartOrEnd() {
         Instant instant = Instant.now();
         assertEquals(0, TimeUtils.durationMs(null, instant));
         assertEquals(0, TimeUtils.durationMs(instant, null));
@@ -69,14 +69,14 @@ class TimeUtilsTest {
     }
 
     @Test
-    void testFormatReadable_Success() {
+    void testFormatReadableSuccess() {
         ZonedDateTime dateTime = ZonedDateTime.of(2021, 1, 1, 12, 0, 0, 0, ZoneId.of("UTC"));
         String readable = TimeUtils.formatReadable(dateTime);
         assertEquals("2021-01-01 12:00:00 UTC", readable);
     }
 
     @Test
-    void testFormatReadable_Null() {
+    void testFormatReadableNull() {
         assertEquals("", TimeUtils.formatReadable(null));
     }
 }

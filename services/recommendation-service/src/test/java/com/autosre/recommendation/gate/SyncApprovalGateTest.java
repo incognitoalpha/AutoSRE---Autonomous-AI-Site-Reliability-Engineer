@@ -60,7 +60,7 @@ class SyncApprovalGateTest {
     }
 
     @Test
-    void testProcess_Success() {
+    void testProcessSuccess() {
         ApprovalGate.ApprovalDecision decision = gate.process(plan);
 
         assertEquals(ApprovalGate.ApprovalDecision.PENDING, decision);
@@ -68,7 +68,7 @@ class SyncApprovalGateTest {
     }
 
     @Test
-    void testProcess_Exception() {
+    void testProcessException() {
         doThrow(new RuntimeException("DB error")).when(repository).save(any(PendingApproval.class));
 
         ApprovalGate.ApprovalDecision decision = gate.process(plan);
@@ -77,7 +77,7 @@ class SyncApprovalGateTest {
     }
 
     @Test
-    void testApprove_Success() {
+    void testApproveSuccess() {
         PendingApproval approval = PendingApproval.create(
                 plan.planId(), plan.agentId(), plan.alertId(), plan.serviceId(), plan.actionsJson(),
                 plan.riskLevel(), plan.confidenceScore(), plan.tier()
@@ -93,7 +93,7 @@ class SyncApprovalGateTest {
     }
 
     @Test
-    void testApprove_NotFound() {
+    void testApproveNotFound() {
         when(repository.findByPlanId(plan.planId())).thenReturn(Optional.empty());
 
         boolean result = gate.approve(plan.planId(), "user-1");
@@ -103,7 +103,7 @@ class SyncApprovalGateTest {
     }
 
     @Test
-    void testApprove_Expired() {
+    void testApproveExpired() {
         PendingApproval approval = Mockito.spy(PendingApproval.create(
                 plan.planId(), plan.agentId(), plan.alertId(), plan.serviceId(), plan.actionsJson(),
                 plan.riskLevel(), plan.confidenceScore(), plan.tier()
@@ -120,7 +120,7 @@ class SyncApprovalGateTest {
     }
 
     @Test
-    void testApprove_PublishException() {
+    void testApprovePublishException() {
         PendingApproval approval = PendingApproval.create(
                 plan.planId(), plan.agentId(), plan.alertId(), plan.serviceId(), plan.actionsJson(),
                 plan.riskLevel(), plan.confidenceScore(), plan.tier()
@@ -136,7 +136,7 @@ class SyncApprovalGateTest {
     }
 
     @Test
-    void testReject_Success() {
+    void testRejectSuccess() {
         PendingApproval approval = PendingApproval.create(
                 plan.planId(), plan.agentId(), plan.alertId(), plan.serviceId(), plan.actionsJson(),
                 plan.riskLevel(), plan.confidenceScore(), plan.tier()
@@ -152,7 +152,7 @@ class SyncApprovalGateTest {
     }
 
     @Test
-    void testReject_NotFound() {
+    void testRejectNotFound() {
         when(repository.findByPlanId(plan.planId())).thenReturn(Optional.empty());
 
         boolean result = gate.reject(plan.planId(), "user-1", "Too risky");
