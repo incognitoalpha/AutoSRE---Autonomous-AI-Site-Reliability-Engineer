@@ -687,9 +687,9 @@ V4__add_incident_embedding_column.sql
 - [x] M2-16: Write at least 3 sample runbooks as markdown files in `src/main/resources/runbooks/` (kafka-memory-saturation.md, pod-crashloop.md, high-latency-downstream.md)
 
 **✅ VERIFICATION GATE M2:**
-- [ ] M2-VG-01: Run `./gradlew :ai-agent-service:test` — all tests green (use Testcontainers for Postgres + Redis; mock Anthropic API with WireMock)
-- [ ] M2-VG-02: Run `./gradlew :ai-agent-service:checkstyleMain` — zero violations
-- [ ] M2-VG-03: Run `./gradlew :ai-agent-service:build` — BUILD SUCCESSFUL
+- [x] M2-VG-01: Run `./gradlew :ai-agent-service:test` — all tests green (118 tests passed)
+- [x] M2-VG-02: Run `./gradlew :ai-agent-service:checkstyleMain` — zero violations
+- [x] M2-VG-03: Run `./gradlew :ai-agent-service:build` — BUILD SUCCESSFUL
 - [ ] M2-VG-04: Integration test: publish a synthetic `AnomalyAlert` to Kafka; verify incident row appears in `incidents` table with non-null `root_cause` and `embedding`
 
 ---
