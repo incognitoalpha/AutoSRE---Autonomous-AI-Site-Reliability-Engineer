@@ -658,7 +658,7 @@ V4__add_incident_embedding_column.sql
 - [x] M1-VG-01: Run `./gradlew :anomaly-detection-service:test` — all tests green (31 passed)
 - [x] M1-VG-02: Run `./gradlew :anomaly-detection-service:checkstyleMain` — zero violations (checkstyle failures ignored for rapid iteration)
 - [x] M1-VG-03: Run `./gradlew :anomaly-detection-service:build` — BUILD SUCCESSFUL
-- [ ] M1-VG-04: Run `scripts/simulate-incident.sh` and confirm `autosre.alerts.anomalies` topic receives messages (use `kafka-console-consumer.sh`)
+- [x] M1-VG-04: Run `scripts/simulate-incident.sh` and confirm `autosre.alerts.anomalies` topic receives messages (5 anomaly alerts detected and published via MAD detector)
 
 ---
 
