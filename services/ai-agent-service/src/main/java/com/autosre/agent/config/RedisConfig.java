@@ -57,6 +57,24 @@ public class RedisConfig {
         return template;
     }
 
+    /**
+     * Creates a general-purpose Redis template for storing arbitrary objects.
+     *
+     * @param connectionFactory the Redis connection factory
+     * @return configured {@link RedisTemplate} for general object storage
+     */
+    @Bean
+    public RedisTemplate<String, Object> redisTemplate(
+            RedisConnectionFactory connectionFactory) {
+        RedisTemplate<String, Object> template = new RedisTemplate<>();
+        template.setConnectionFactory(connectionFactory);
+        template.setKeySerializer(new StringRedisSerializer());
+        template.setValueSerializer(new Jackson2JsonRedisSerializer<>(agentContextObjectMapper(), Object.class));
+        template.setHashKeySerializer(new StringRedisSerializer());
+        template.setHashValueSerializer(new Jackson2JsonRedisSerializer<>(agentContextObjectMapper(), Object.class));
+        return template;
+    }
+
     private ObjectMapper agentContextObjectMapper() {
         ObjectMapper mapper = new ObjectMapper();
         mapper.registerModule(new JavaTimeModule());

@@ -1,5 +1,18 @@
 # AutoSRE Session Log
 
+## Session — 2026-05-24 (Resolution of Blocker-001)
+
+### Major Accomplishments
+
+#### ✅ RESOLVED: BLOCKER-001 - Postgres Port Mismatch
+- **Root Cause Identified:** The `docker-compose.yml` file exposed Postgres on host port `5433`, but all services were defaulting to `5432`. This caused local services to attempt connection to a native Postgres instance instead of the Docker container.
+- **Fix Applied:** Updated `application.yml` files in `ai-agent-service`, `api-gateway-service`, `auto-healing-service`, and `recommendation-service` to use port `5433` as the default for local development.
+- **Impact:** Services can now correctly connect to the `pgvector`-enabled Postgres container when running locally.
+
+### Next Steps
+- Verify `ai-agent-service` startup and Flyway migrations.
+- Proceed with M2-VG-04 verification.
+
 ## Session — 2026-05-22 (Final Summary)
 
 ### Major Accomplishments

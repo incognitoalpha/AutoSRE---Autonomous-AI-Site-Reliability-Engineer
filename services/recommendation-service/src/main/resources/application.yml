@@ -12,7 +12,7 @@ spring:
         spring.json.trusted.packages: "*"
 
   datasource:
-    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/autosre
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5433}/autosre
     username: ${POSTGRES_USER:autosre}
     password: ${POSTGRES_PASSWORD:autosre}
     driver-class-name: org.postgresql.Driver

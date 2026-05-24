@@ -1,0 +1,13 @@
+{
+  "alertId": "test-alert-001",
+  "serviceId": "payment-service",
+  "severity": "HIGH",
+  "detectedAt": "2026-05-22T11:10:00Z",
+  "metrics": {
+    "cpu_usage": 95.5,
+    "memory_usage": 88.2,
+    "error_rate": 12.5
+  },
+  "anomalyType": "SPIKE",
+  "description": "CPU usage spike detected in payment-service"
+}

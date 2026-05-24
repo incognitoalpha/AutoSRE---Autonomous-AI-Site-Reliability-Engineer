@@ -3,9 +3,9 @@ spring:
     name: ai-agent-service
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/autosre
+    url: jdbc:postgresql://localhost:5433/autosre
     username: autosre
-    password: ${POSTGRES_PASSWORD:autosre}
+    password: ${POSTGRES_PASSWORD:autosre123}
 
   jpa:
     hibernate:
@@ -18,7 +18,7 @@ spring:
       port: 6379
 
   kafka:
-    bootstrap-servers: localhost:9092
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:29092}
 
   flyway:
     enabled: true
