@@ -2,10 +2,17 @@ package com.autosre.agent.agent;
 
 import com.autosre.agent.model.RemediationPlan;
 import com.autosre.common.model.Severity;
+import jakarta.annotation.PreDestroy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -28,14 +35,36 @@ public class AgentOrchestrator {
     private static final long AGENT_TIMEOUT_SECONDS = 30;
 
     private final List<SpecialistAgent> specialistAgents;
+    private final ExecutorService executor;
 
+    /**
+     * Creates the orchestrator with the registered specialist agents.
+     *
+     * @param specialistAgents all specialist agents available for orchestration
+     */
     public AgentOrchestrator(List<SpecialistAgent> specialistAgents) {
-        this.specialistAgents = specialistAgents;
+        this.specialistAgents = specialistAgents == null ? List.of() : List.copyOf(specialistAgents);
+        int poolSize = Math.max(1, this.specialistAgents.size());
+        AtomicInteger threadCounter = new AtomicInteger(1);
+        ThreadFactory threadFactory = runnable -> {
+            Thread thread = new Thread(runnable, "agent-orchestrator-" + threadCounter.getAndIncrement());
+            thread.setDaemon(true);
+            return thread;
+        };
+        this.executor = Executors.newFixedThreadPool(poolSize, threadFactory);
         LOG.info("AgentOrchestrator initialized with {} specialist agents: {}",
-                specialistAgents.size(),
-                specialistAgents.stream()
+                this.specialistAgents.size(),
+                this.specialistAgents.stream()
                         .map(SpecialistAgent::getAgentName)
                         .toList());
+    }
+
+    /**
+     * Shuts down the bounded agent execution pool when the application stops.
+     */
+    @PreDestroy
+    public void shutdown() {
+        executor.shutdownNow();
     }
 
     /**
@@ -85,9 +114,14 @@ public class AgentOrchestrator {
         List<SpecialistAgent> applicable = new ArrayList<>();
 
         for (SpecialistAgent agent : specialistAgents) {
-            if (agent.isApplicable(anomalyType, rootCause)) {
-                applicable.add(agent);
-                LOG.debug("Agent {} is applicable", agent.getAgentName());
+            try {
+                if (agent.isApplicable(anomalyType, rootCause)) {
+                    applicable.add(agent);
+                    LOG.debug("Agent {} is applicable", agent.getAgentName());
+                }
+            } catch (Exception e) {
+                LOG.warn("Applicability check failed for agent {}: {}",
+                        agent.getAgentName(), e.getMessage(), e);
             }
         }
 
@@ -95,7 +129,8 @@ public class AgentOrchestrator {
     }
 
     /**
-     * Runs applicable agents in parallel using CompletableFuture.
+     * Runs applicable agents in parallel using CompletableFuture with a single
+     * deadline shared across all agents.
      */
     private List<RemediationPlan> runAgentsInParallel(
             String alertId,
@@ -118,6 +153,11 @@ public class AgentOrchestrator {
                             anomalyDescription,
                             rootCause
                     );
+                    if (plan == null) {
+                        LOG.warn("Agent {} returned no remediation plan for alertId={}",
+                                agent.getAgentName(), alertId);
+                        return null;
+                    }
                     LOG.info("Agent {} completed for alertId={}: planId={}",
                             agent.getAgentName(), alertId, plan.planId());
                     return plan;
@@ -126,25 +166,43 @@ public class AgentOrchestrator {
                             agent.getAgentName(), alertId, e.getMessage(), e);
                     return null;
                 }
-            });
+            }, executor);
 
             futures.add(future);
         }
 
         List<RemediationPlan> plans = new ArrayList<>();
+        long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(AGENT_TIMEOUT_SECONDS);
 
         for (int i = 0; i < futures.size(); i++) {
+            CompletableFuture<RemediationPlan> future = futures.get(i);
+            SpecialistAgent agent = agents.get(i);
+            long remainingNanos = deadlineNanos - System.nanoTime();
+            if (remainingNanos <= 0) {
+                future.cancel(true);
+                LOG.error("Agent {} timed out: orchestration deadline of {}s exceeded",
+                        agent.getAgentName(), AGENT_TIMEOUT_SECONDS);
+                continue;
+            }
             try {
-                CompletableFuture<RemediationPlan> future = futures.get(i);
-                SpecialistAgent agent = agents.get(i);
-
-                RemediationPlan plan = future.get(AGENT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                RemediationPlan plan = future.get(remainingNanos, TimeUnit.NANOSECONDS);
                 if (plan != null) {
                     plans.add(plan);
                 }
-            } catch (Exception e) {
-                LOG.error("Agent {} timed out or failed: {}",
-                        agents.get(i).getAgentName(), e.getMessage());
+            } catch (TimeoutException e) {
+                future.cancel(true);
+                LOG.error("Agent {} timed out after {}s", agent.getAgentName(), AGENT_TIMEOUT_SECONDS);
+            } catch (InterruptedException e) {
+                future.cancel(true);
+                Thread.currentThread().interrupt();
+                LOG.error("Orchestration interrupted while waiting for agent {}", agent.getAgentName());
+                for (int remaining = i + 1; remaining < futures.size(); remaining++) {
+                    futures.get(remaining).cancel(true);
+                }
+                break;
+            } catch (ExecutionException e) {
+                Throwable cause = e.getCause() != null ? e.getCause() : e;
+                LOG.error("Agent {} failed: {}", agent.getAgentName(), cause.getMessage(), cause);
             }
         }
 
@@ -155,6 +213,8 @@ public class AgentOrchestrator {
 
     /**
      * Returns the list of registered specialist agents.
+     *
+     * @return registered agent names
      */
     public List<String> getRegisteredAgents() {
         return specialistAgents.stream()
@@ -164,6 +224,8 @@ public class AgentOrchestrator {
 
     /**
      * Returns the count of registered specialist agents.
+     *
+     * @return number of registered agents
      */
     public int getAgentCount() {
         return specialistAgents.size();

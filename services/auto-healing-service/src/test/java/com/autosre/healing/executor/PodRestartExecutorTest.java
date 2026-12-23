@@ -1,5 +1,6 @@
 package com.autosre.healing.executor;
 
+import com.autosre.common.exception.AgentExecutionException;
 import com.autosre.healing.model.HealingOutcomeEvent;
 import com.autosre.healing.model.RemediationAction;
 import io.fabric8.kubernetes.api.model.Pod;
@@ -18,6 +19,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -61,7 +63,7 @@ class PodRestartExecutorTest {
     }
 
     @Test
-    @DisplayName("Handles missing pod - returns failure outcome")
+    @DisplayName("Handles missing pod - throws AgentExecutionException")
     void handlesPodNotFound() {
         Map<String, String> params = new HashMap<>();
         params.put("namespace", "default");
@@ -69,9 +71,9 @@ class PodRestartExecutorTest {
 
         when(withName.get()).thenReturn(null);
 
-        HealingOutcomeEvent outcome = executor.execute(action);
-        assertFalse(outcome.success());
-        assertTrue(outcome.errorMessage().contains("Pod not found"));
+        AgentExecutionException error = assertThrows(
+                AgentExecutionException.class, () -> executor.execute(action));
+        assertTrue(error.getMessage().contains("Pod not found"));
     }
 
     @Test
@@ -130,9 +132,9 @@ class PodRestartExecutorTest {
 
         Thread.currentThread().interrupt();
         try {
-            HealingOutcomeEvent outcome = executor.execute(action);
-            assertFalse(outcome.success());
-            assertTrue(outcome.errorMessage().contains("Pod did not reach Running state"));
+            AgentExecutionException error = assertThrows(
+                    AgentExecutionException.class, () -> executor.execute(action));
+            assertTrue(error.getMessage().contains("Pod did not reach Running state"));
         } finally {
             Thread.interrupted(); // clear status
         }

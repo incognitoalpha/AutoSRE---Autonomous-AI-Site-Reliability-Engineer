@@ -1,5 +1,5 @@
 server:
-  port: 8083
+  port: ${SERVER_PORT:8084}
 
 spring:
   application:
@@ -7,8 +7,8 @@ spring:
 
   datasource:
     url: jdbc:postgresql://${AUTOSRE_DB_HOST:localhost}:${AUTOSRE_DB_PORT:5433}/${AUTOSRE_DB_NAME:autosre}
-    username: ${AUTOSRE_DB_USER:postgres}
-    password: ${AUTOSRE_DB_PASSWORD:postgres}
+    username: ${AUTOSRE_DB_USER:${POSTGRES_USER:autosre}}
+    password: ${AUTOSRE_DB_PASSWORD:${POSTGRES_PASSWORD:}}
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 10
@@ -25,11 +25,12 @@ spring:
   flyway:
     enabled: true
     baseline-on-migrate: true
+    table: flyway_schema_history_auto_healing
     locations: classpath:db/migration
 
 autosre:
   kafka:
-    bootstrap-servers: ${AUTOSRE_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    bootstrap-servers: ${AUTOSRE_KAFKA_BOOTSTRAP_SERVERS:localhost:29092}
     topics:
       remediation: autosre.actions.remediation
       feedback: autosre.telemetry.metrics

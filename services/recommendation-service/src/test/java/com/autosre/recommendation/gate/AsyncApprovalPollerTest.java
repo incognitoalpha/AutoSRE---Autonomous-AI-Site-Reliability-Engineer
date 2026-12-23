@@ -68,43 +68,43 @@ class AsyncApprovalPollerTest {
     void testPollExpiredPlansWithExpiredAndNotExpired() {
         String key1 = "autosre:pending:async:" + planId1;
         String key2 = "autosre:pending:async:" + planId2;
+        String deadlineKey1 = "autosre:pending:async:deadline:" + planId1;
+        String deadlineKey2 = "autosre:pending:async:deadline:" + planId2;
 
         Cursor<String> cursor = mock(Cursor.class);
         when(cursor.hasNext()).thenReturn(true, true, false);
         when(cursor.next()).thenReturn(key1, key2);
 
         when(redisTemplate.scan(any(ScanOptions.class))).thenReturn(cursor);
-
-        // key1 is expired
-        when(redisTemplate.getExpire(key1)).thenReturn(0L);
-        // key2 is not expired
-        when(redisTemplate.getExpire(key2)).thenReturn(10L);
-
-        // No veto for key1
-        when(redisTemplate.hasKey("autosre:pending:async:veto:" + planId1)).thenReturn(false);
-
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+
+        long now = System.currentTimeMillis();
+        when(valueOperations.get(deadlineKey1)).thenReturn(now - 1000L);
+        when(valueOperations.get(deadlineKey2)).thenReturn(now + 60_000L);
+
+        when(redisTemplate.hasKey("autosre:pending:async:veto:" + planId1)).thenReturn(false);
         when(valueOperations.get(key1)).thenReturn(plan1);
 
         poller.pollExpiredPlans();
 
         verify(producer).publishApproved(plan1);
         verify(redisTemplate).delete(key1);
+        verify(redisTemplate).delete(deadlineKey1);
         verify(redisTemplate, never()).delete(key2);
     }
 
     @Test
     void testPollExpiredPlansVetoed() {
         String key1 = "autosre:pending:async:" + planId1;
+        String deadlineKey1 = "autosre:pending:async:deadline:" + planId1;
 
         Cursor<String> cursor = mock(Cursor.class);
         when(cursor.hasNext()).thenReturn(true, false);
         when(cursor.next()).thenReturn(key1);
 
         when(redisTemplate.scan(any(ScanOptions.class))).thenReturn(cursor);
-        when(redisTemplate.getExpire(key1)).thenReturn(-1L);
-
-        // Vetoed
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.get(deadlineKey1)).thenReturn(System.currentTimeMillis() - 1000L);
         when(redisTemplate.hasKey("autosre:pending:async:veto:" + planId1)).thenReturn(true);
 
         poller.pollExpiredPlans();
@@ -116,17 +116,16 @@ class AsyncApprovalPollerTest {
     @Test
     void testPollExpiredPlansInvalidType() {
         String key1 = "autosre:pending:async:" + planId1;
+        String deadlineKey1 = "autosre:pending:async:deadline:" + planId1;
 
         Cursor<String> cursor = mock(Cursor.class);
         when(cursor.hasNext()).thenReturn(true, false);
         when(cursor.next()).thenReturn(key1);
 
         when(redisTemplate.scan(any(ScanOptions.class))).thenReturn(cursor);
-        when(redisTemplate.getExpire(key1)).thenReturn(0L);
-
-        when(redisTemplate.hasKey("autosre:pending:async:veto:" + planId1)).thenReturn(false);
-
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.get(deadlineKey1)).thenReturn(System.currentTimeMillis() - 1000L);
+        when(redisTemplate.hasKey("autosre:pending:async:veto:" + planId1)).thenReturn(false);
         when(valueOperations.get(key1)).thenReturn("Not a plan");
 
         poller.pollExpiredPlans();
@@ -138,17 +137,16 @@ class AsyncApprovalPollerTest {
     @Test
     void testPollExpiredPlansExceptionOnPublish() {
         String key1 = "autosre:pending:async:" + planId1;
+        String deadlineKey1 = "autosre:pending:async:deadline:" + planId1;
 
         Cursor<String> cursor = mock(Cursor.class);
         when(cursor.hasNext()).thenReturn(true, false);
         when(cursor.next()).thenReturn(key1);
 
         when(redisTemplate.scan(any(ScanOptions.class))).thenReturn(cursor);
-        when(redisTemplate.getExpire(key1)).thenReturn(0L);
-
-        when(redisTemplate.hasKey("autosre:pending:async:veto:" + planId1)).thenReturn(false);
-
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.get(deadlineKey1)).thenReturn(System.currentTimeMillis() - 1000L);
+        when(redisTemplate.hasKey("autosre:pending:async:veto:" + planId1)).thenReturn(false);
         when(valueOperations.get(key1)).thenReturn(plan1);
 
         doThrow(new RuntimeException("Kafka error")).when(producer).publishApproved(plan1);
@@ -156,7 +154,7 @@ class AsyncApprovalPollerTest {
         poller.pollExpiredPlans();
 
         verify(producer).publishApproved(plan1);
-        verify(redisTemplate, never()).delete(key1); // Assuming it doesn't delete if publish fails
+        verify(redisTemplate, never()).delete(key1);
     }
 
     @Test
@@ -168,7 +166,6 @@ class AsyncApprovalPollerTest {
         when(cursor.next()).thenReturn(keyInvalid);
 
         when(redisTemplate.scan(any(ScanOptions.class))).thenReturn(cursor);
-        when(redisTemplate.getExpire(keyInvalid)).thenReturn(0L);
 
         poller.pollExpiredPlans();
 

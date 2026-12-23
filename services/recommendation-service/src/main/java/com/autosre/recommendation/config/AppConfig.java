@@ -23,7 +23,7 @@ import java.util.Map;
 @Configuration
 public class AppConfig {
 
-    @Value("${spring.kafka.bootstrap-servers:localhost:9092}")
+    @Value("${spring.kafka.bootstrap-servers:localhost:29092}")
     private String bootstrapServers;
 
     @Bean
@@ -47,6 +47,13 @@ public class AppConfig {
     public RedisTemplate<String, Object> redisTemplate(RedisConnectionFactory connectionFactory) {
         RedisTemplate<String, Object> template = new RedisTemplate<>();
         template.setConnectionFactory(connectionFactory);
+        var stringSerializer = new org.springframework.data.redis.serializer.StringRedisSerializer();
+        var jsonSerializer =
+                new org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer();
+        template.setKeySerializer(stringSerializer);
+        template.setHashKeySerializer(stringSerializer);
+        template.setValueSerializer(jsonSerializer);
+        template.setHashValueSerializer(jsonSerializer);
         return template;
     }
 }

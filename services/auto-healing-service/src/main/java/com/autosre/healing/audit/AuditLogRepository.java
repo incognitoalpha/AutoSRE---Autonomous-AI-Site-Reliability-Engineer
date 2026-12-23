@@ -3,6 +3,7 @@ package com.autosre.healing.audit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -15,5 +16,5 @@ public interface AuditLogRepository extends JpaRepository<AuditLogEntry, Long> {
 
     List<AuditLogEntry> findByPlanId(String planId);
 
-    List<AuditLogEntry> findByExecutedAtBetween(long startTime, long endTime);
+    List<AuditLogEntry> findByExecutedAtBetween(Instant startTime, Instant endTime);
 }

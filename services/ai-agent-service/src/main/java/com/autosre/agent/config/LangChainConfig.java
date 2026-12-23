@@ -2,12 +2,15 @@ package com.autosre.agent.config;
 
 import dev.langchain4j.model.anthropic.AnthropicChatModel;
 import dev.langchain4j.model.embedding.EmbeddingModel;
+import dev.langchain4j.model.openai.OpenAiEmbeddingModel;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Configures LangChain4j chat and embedding models using the Anthropic API.
+ * Configures LangChain4j chat and embedding models for the AI agent service.
+ * Chat completions use Anthropic Claude; embeddings use an OpenAI-compatible
+ * embeddings endpoint because Anthropic does not expose an embeddings API.
  *
  * <p>Bounded context: {@code ai-agent-service}</p>
  */
@@ -26,6 +29,15 @@ public class LangChainConfig {
     @Value("${langchain4j.anthropic.temperature}")
     private double temperature;
 
+    @Value("${langchain4j.embedding.api-key:}")
+    private String embeddingApiKey;
+
+    @Value("${langchain4j.embedding.model:text-embedding-3-small}")
+    private String embeddingModelName;
+
+    @Value("${langchain4j.embedding.base-url:}")
+    private String embeddingBaseUrl;
+
     /**
      * Creates the Anthropic chat model for LLM-based agent reasoning.
      *
@@ -42,19 +54,24 @@ public class LangChainConfig {
     }
 
     /**
-     * Creates the embedding model for generating text embeddings.
-     * Uses the same Anthropic API credentials but via the OpenAI-compatible embedding interface
-     * available in langchain4j-anthropic module.
+     * Creates the embedding model used for incident and runbook vectors.
+     * Uses the configured OpenAI-compatible embeddings provider; when no
+     * dedicated embedding key is set, falls back to the configured API key
+     * for compatibility with single-key deployments.
      *
-     * @return configured embedding model for RAG ingestion
+     * @return configured embedding model for RAG ingestion and search
      */
     @Bean
     public EmbeddingModel embeddingModel() {
-        // langchain4j-anthropic module provides embeddings via the same API key
-        // using the OpenAI-compatible endpoint pattern
-        return dev.langchain4j.model.openai.OpenAiEmbeddingModel.builder()
-                .apiKey(apiKey)
-                .modelName("claude-embedding-3-haiku-20250514")
-                .build();
+        String resolvedApiKey = (embeddingApiKey != null && !embeddingApiKey.isBlank())
+                ? embeddingApiKey
+                : apiKey;
+        OpenAiEmbeddingModel.OpenAiEmbeddingModelBuilder builder = OpenAiEmbeddingModel.builder()
+                .apiKey(resolvedApiKey)
+                .modelName(embeddingModelName);
+        if (embeddingBaseUrl != null && !embeddingBaseUrl.isBlank()) {
+            builder.baseUrl(embeddingBaseUrl);
+        }
+        return builder.build();
     }
 }

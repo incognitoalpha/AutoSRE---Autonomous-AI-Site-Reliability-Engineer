@@ -3,6 +3,7 @@ package com.autosre.recommendation.consumer;
 import com.autosre.recommendation.gate.ApprovalGate;
 import com.autosre.recommendation.gate.ApprovalGate.ApprovalDecision;
 import com.autosre.recommendation.gate.ApprovalGate.RemediationPlanWrapper;
+import com.autosre.recommendation.model.RemediationPlanMessage;
 import com.autosre.recommendation.scoring.ConfidenceScoringService;
 import com.autosre.recommendation.scoring.RiskLevelClassifier;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -12,7 +13,6 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * Kafka consumer that receives RemediationPlan messages from the ai-agent-service
@@ -53,11 +53,15 @@ public class RemediationPlanConsumer {
      * @param plan the remediation plan JSON
      */
     @KafkaListener(
-            topics = "${autosre.kafka.topics.anomalies}",
+            topics = "${autosre.kafka.topics.plans:autosre.remediation.plans}",
             groupId = "${autosre.kafka.consumer-groups.recommendation-service}",
-            containerFactory = "kafkaListenerContainerFactory"
+            containerFactory = "remediationPlanListenerFactory"
     )
     public void consume(RemediationPlanMessage plan) {
+        if (plan == null) {
+            LOG.warn("Ignoring null remediation plan message");
+            return;
+        }
         LOG.info("Received remediation plan: planId={}, agent={}, service={}",
                 plan.planId(), plan.agentId(), plan.serviceId());
 
@@ -73,6 +77,9 @@ public class RemediationPlanConsumer {
      * Processes a remediation plan through the approval pipeline.
      */
     private void processPlan(RemediationPlanMessage plan) {
+        if (plan == null || plan.planId() == null) {
+            throw new IllegalArgumentException("Remediation plan message and planId must not be null");
+        }
         Set<String> actionTypes = extractActionTypes(plan.actionsJson());
         var riskLevel = riskClassifier.classify(
                 plan.planId().toString(), actionTypes, 1);
@@ -85,6 +92,9 @@ public class RemediationPlanConsumer {
                 plan.similarIncidentCount()
         );
 
+        ApprovalGate gate = selectGate(riskLevel);
+        var tier = tierFor(gate);
+
         RemediationPlanWrapper wrapper = new RemediationPlanWrapper(
                 plan.planId(),
                 plan.agentId(),
@@ -93,14 +103,27 @@ public class RemediationPlanConsumer {
                 plan.actionsJson(),
                 riskLevel,
                 adjustedConfidence,
-                null
+                tier
         );
 
-        ApprovalGate gate = selectGate(riskLevel);
         ApprovalDecision decision = gate.process(wrapper);
 
-        LOG.info("Plan {} routed to {}: decision={}",
-                plan.planId(), gate.getClass().getSimpleName(), decision);
+        LOG.info("Plan {} routed to {} (tier={}): decision={}",
+                plan.planId(), gate.getClass().getSimpleName(), tier, decision);
+    }
+
+    /**
+     * Maps the selected approval gate to its approval tier metadata.
+     */
+    private com.autosre.recommendation.model.RemediationRecommendation.ApprovalTier tierFor(
+            ApprovalGate gate) {
+        if (gate == autoGate) {
+            return com.autosre.recommendation.model.RemediationRecommendation.ApprovalTier.AUTO;
+        }
+        if (gate == asyncGate) {
+            return com.autosre.recommendation.model.RemediationRecommendation.ApprovalTier.ASYNC;
+        }
+        return com.autosre.recommendation.model.RemediationRecommendation.ApprovalTier.SYNC;
     }
 
     /**
@@ -141,20 +164,4 @@ public class RemediationPlanConsumer {
         }
     }
 
-    /**
-     * Message wrapper for Kafka deserialization.
-     */
-    public record RemediationPlanMessage(
-            UUID planId,
-            String agentId,
-            String alertId,
-            String serviceId,
-            String actionsJson,
-            double confidenceScore,
-            String rootCause,
-            boolean hasRunbookMatch,
-            boolean isCritical,
-            int similarIncidentCount
-    ) {
-    }
 }

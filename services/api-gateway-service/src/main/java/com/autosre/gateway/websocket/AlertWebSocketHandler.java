@@ -5,10 +5,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
+import org.springframework.web.reactive.socket.WebSocketHandler;
 import org.springframework.web.reactive.socket.WebSocketSession;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
 
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -18,74 +20,111 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>Bounded context: {@code api-gateway-service}</p>
  */
 @Component
-public class AlertWebSocketHandler {
+public class AlertWebSocketHandler implements WebSocketHandler {
 
     private static final Logger LOG = LoggerFactory.getLogger(AlertWebSocketHandler.class);
+    private static final String CONNECTED_MESSAGE =
+            "{\"type\":\"CONNECTED\",\"message\":\"Subscribed to anomaly alerts\"}";
 
-    private final ConcurrentHashMap<String, WebSocketSession> sessions = new ConcurrentHashMap<>();
+    private final Map<String, ClientConnection> connections = new ConcurrentHashMap<>();
     private final ObjectMapper objectMapper;
 
     public AlertWebSocketHandler(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
     }
 
+    @Override
     public Mono<Void> handle(WebSocketSession session) {
         String sessionId = session.getId();
-        sessions.put(sessionId, session);
-        LOG.info("WebSocket client connected: sessionId={}, totalClients={}", sessionId, sessions.size());
+        Sinks.Many<String> outbound = Sinks.many().unicast().onBackpressureBuffer();
+        ClientConnection connection = new ClientConnection(session, outbound);
+        connections.put(sessionId, connection);
+        LOG.info("WebSocket client connected: sessionId={}, totalClients={}",
+                sessionId, connections.size());
 
-        Mono<Void> welcome = session.send(Flux.just(session.textMessage("{\"type\":\"CONNECTED\",\"message\":\"Subscribed to anomaly alerts\"}")));
+        outbound.tryEmitNext(CONNECTED_MESSAGE);
+
+        Mono<Void> output = session.send(
+                outbound.asFlux().map(session::textMessage));
 
         Mono<Void> input = session.receive()
                 .doOnNext(message -> {
                     String payload = message.getPayloadAsText();
                     LOG.debug("Received from client: sessionId={}, payload={}", sessionId, payload);
                     if ("ping".equalsIgnoreCase(payload)) {
-                        session.send(Flux.just(session.textMessage("pong"))).subscribe();
+                        outbound.tryEmitNext("pong");
                     }
                 })
-                .doOnTerminate(() -> {
-                    sessions.remove(sessionId);
-                    LOG.info("WebSocket client disconnected: sessionId={}, remaining={}", sessionId, sessions.size());
-                })
-                .doOnError(e -> {
-                    LOG.error("WebSocket error: sessionId={}", sessionId, e);
-                    sessions.remove(sessionId);
-                })
-                .then();
+                .doOnError(e -> LOG.error("WebSocket error: sessionId={}", sessionId, e))
+                .then()
+                .doFinally(signal -> {
+                    outbound.tryEmitComplete();
+                    removeConnection(sessionId, session);
+                });
 
-        return Mono.zip(welcome, input).then();
+        return Mono.zip(output, input)
+                .then()
+                .doFinally(signal -> removeConnection(sessionId, session));
+    }
+
+    private void removeConnection(String sessionId, WebSocketSession session) {
+        if (connections.remove(sessionId) != null) {
+            LOG.info("WebSocket client disconnected: sessionId={}, remaining={}",
+                    sessionId, connections.size());
+        }
+        if (session.isOpen()) {
+            session.close().subscribe(
+                    null,
+                    error -> LOG.debug("Error closing WebSocket session {}: {}",
+                            sessionId, error.getMessage()));
+        }
     }
 
     @KafkaListener(
             topics = "${autosre.kafka.topics.anomalies:autosre.alerts.anomalies}",
-            groupId = "api-gateway-ws-group",
+            groupId = "${autosre.kafka.consumer-groups.gateway-service:api-gateway-ws-group}",
             containerFactory = "kafkaListenerContainerFactory"
     )
     public void onAlert(String message) {
-        LOG.debug("Received alert from Kafka, broadcasting to {} clients", sessions.size());
+        LOG.debug("Received alert from Kafka, broadcasting to {} clients", connections.size());
         broadcast(message);
     }
 
     private void broadcast(String message) {
-        sessions.values().forEach(session -> {
+        if (message == null) {
+            return;
+        }
+        connections.forEach((sessionId, connection) -> {
             try {
-                if (session.isOpen()) {
-                    session.send(Flux.just(session.textMessage(message)))
-                            .doOnError(e -> {
-                                LOG.error("Failed to send to session: sessionId={}", session.getId(), e);
-                                sessions.remove(session.getId());
-                            })
-                            .subscribe();
+                Sinks.EmitResult result = connection.outbound().tryEmitNext(message);
+                if (result.isFailure()) {
+                    LOG.warn("Failed to queue alert for sessionId={}: result={}",
+                            sessionId, result);
+                    if (result == Sinks.EmitResult.FAIL_OVERFLOW
+                            || result == Sinks.EmitResult.FAIL_CANCELLED
+                            || result == Sinks.EmitResult.FAIL_TERMINATED) {
+                        removeConnection(sessionId, connection.session());
+                    }
                 }
             } catch (Exception e) {
-                LOG.error("Failed to broadcast: sessionId={}", session.getId(), e);
-                sessions.remove(session.getId());
+                LOG.error("Failed to broadcast to sessionId={}", sessionId, e);
+                removeConnection(sessionId, connection.session());
             }
         });
     }
 
+    /**
+     * Returns the number of connected WebSocket clients.
+     *
+     * @return active session count
+     */
     public int getActiveSessionCount() {
-        return sessions.size();
+        return connections.size();
+    }
+
+    /**
+     * Holds the session and its buffered outbound message sink.
+     */
+    private record ClientConnection(WebSocketSession session, Sinks.Many<String> outbound) {
     }
 }

@@ -11,7 +11,7 @@ import com.autosre.healing.model.RemediationAction;
  * <p>Bounded context: {@code auto-healing-service}</p>
  */
 public sealed interface HealingActionExecutor
-        permits KubernetesScaleExecutor, PodRestartExecutor, RollbackExecutor {
+        permits KubernetesScaleExecutor, PodRestartExecutor, PodQuarantineExecutor, RollbackExecutor {
 
     /**
      * Returns the action type this executor handles.

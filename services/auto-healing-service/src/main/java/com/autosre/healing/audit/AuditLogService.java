@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -62,6 +63,10 @@ public class AuditLogService {
      * @return list of audit entries within the range
      */
     public List<AuditLogEntry> findByTimeRange(long startTime, long endTime) {
-        return repository.findByExecutedAtBetween(startTime, endTime);
+        if (startTime > endTime) {
+            throw new IllegalArgumentException("startTime must not be after endTime");
+        }
+        return repository.findByExecutedAtBetween(
+                Instant.ofEpochMilli(startTime), Instant.ofEpochMilli(endTime));
     }
 }

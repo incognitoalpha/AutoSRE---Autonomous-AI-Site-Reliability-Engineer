@@ -1,5 +1,21 @@
 # AutoSRE Session Log
 
+## Session — 2026-12-24 (Pipeline Hardening and Bug Fixes)
+
+### Completed
+- AI agent → recommendation pipeline wired end-to-end: `RemediationPlanPublisher`, `RemediationPlanMessage`, plan topic config, and `AnomalyAlertConsumer` publishing.
+- Recommendation-service explicit typed Kafka consumer (`KafkaConsumerConfig`) for plan messages, aligned to `autosre.remediation.plans`.
+- Auto-healing executor registry normalized by `actionType()` with `SCALE_BROKERS` alias; removed broken Map bean; `PodRestartExecutor` now throws `AgentExecutionException` consistently; executors hardened for nulls.
+- Gateway `audit_log` canonical DDL added to V1 migration.
+- Added tests for plan publisher, anomaly alert consumer, recommendation plan consumer, executor routing, and runbook ingestion.
+
+### Build Status
+✅ `./gradlew build --console=plain` — BUILD SUCCESSFUL (all modules, tests, checkstyle)
+✅ Added/updated tests: 54 tasks, zero checkstyle violations
+
+### Known Issues
+- Pre-existing Java unchecked/deprecation warnings in some test classes; no functional impact.
+
 ## Session — 2026-05-24 (Resolution of Blocker-001)
 
 ### Major Accomplishments

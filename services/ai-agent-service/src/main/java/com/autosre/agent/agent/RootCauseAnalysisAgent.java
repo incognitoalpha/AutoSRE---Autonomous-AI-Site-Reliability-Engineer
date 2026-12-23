@@ -106,27 +106,45 @@ public class RootCauseAnalysisAgent extends BaseAgent implements RootCauseAgent 
             String userPrompt = buildUserPrompt(context, anomalyDescription);
 
             var response = chatModel.generate(List.of(
-                    new SystemMessage(SYSTEM_PROMPT),
+                    new SystemMessage(buildSystemPrompt()),
                     new UserMessage(userPrompt)
             ));
 
-            String rawResponse = response.content() != null ? response.content().text() : "";
+            String rawResponse = response != null && response.content() != null
+                    ? response.content().text() : "";
 
             RootCauseAnalysis rca = parseResponse(rawResponse, alertId, serviceId, severity);
 
             if (rca != null) {
-                memoryService.store(rca);
+                try {
+                    memoryService.store(rca);
+                } catch (Exception storeError) {
+                    LOG.error("Failed to store RCA in incident memory for alertId={}: {}",
+                            alertId, storeError.getMessage(), storeError);
+                }
+                storeContext(alertId,
+                        List.of("Gathered metrics, Kubernetes state, runbooks and historical incidents",
+                                "Queried LLM for structured root cause analysis",
+                                String.format("Parsed rootCause with confidence=%.2f", rca.confidenceScore())),
+                        JsonUtils.toJson(rca));
                 logExecutionEvent("COMPLETED", alertId,
                         String.format("rootCause=%s, confidence=%.2f",
                                 rca.rootCause(), rca.confidenceScore()));
+                return rca;
             }
 
-            return rca != null ? rca : createDefaultRca(alertId, serviceId, severity, anomalyDescription);
+            RootCauseAnalysis fallback = createDefaultRca(alertId, serviceId, severity, anomalyDescription);
+            storeContext(alertId, List.of("LLM response did not contain a valid RCA"),
+                    JsonUtils.toJson(fallback));
+            return fallback;
 
         } catch (Exception e) {
             LOG.error("RCA failed for alertId={}", alertId, e);
             logExecutionEvent("FAILED", alertId, e.getMessage());
-            return createDefaultRca(alertId, serviceId, severity, anomalyDescription);
+            RootCauseAnalysis fallback = createDefaultRca(alertId, serviceId, severity, anomalyDescription);
+            storeContext(alertId, List.of("RCA execution failed: " + e.getMessage()),
+                    JsonUtils.toJson(fallback));
+            return fallback;
         }
     }
 
@@ -158,31 +176,60 @@ public class RootCauseAnalysisAgent extends BaseAgent implements RootCauseAgent 
             String serviceId,
             Severity severity) {
 
+        if (rawResponse == null || rawResponse.isBlank()) {
+            LOG.warn("Empty RCA response for alertId={}", alertId);
+            return null;
+        }
+
         try {
             LOG.debug("Parsing RCA response: {}", rawResponse);
 
-            RootCauseAnalysis parsed = JsonUtils.fromJson(rawResponse, RootCauseAnalysis.class);
+            RcaPayload payload = JsonUtils.fromJson(rawResponse, RcaPayload.class);
 
-            if (parsed != null && isValid(parsed)) {
-                return parsed;
+            if (payload != null && payload.rootCause() != null && !payload.rootCause().isBlank()) {
+                return new RootCauseAnalysis(
+                        payload.rootCause(),
+                        payload.affectedComponents(),
+                        clampConfidence(payload.confidenceScore()),
+                        payload.recommendedActions(),
+                        payload.evidenceSummary(),
+                        alertId,
+                        serviceId,
+                        severity,
+                        Instant.now());
             }
 
             LOG.warn("Failed to parse valid RCA from response for alertId={}", alertId);
-            return null;
+            return extractFromText(rawResponse, alertId, serviceId, severity);
 
         } catch (Exception e) {
-            LOG.warn("JSON parse failed for RCA, attempting extraction: {}", e.getMessage());
+            LOG.warn("JSON parse failed for RCA alertId={}, attempting extraction: {}", alertId, e.getMessage());
 
             return extractFromText(rawResponse, alertId, serviceId, severity);
         }
     }
 
     /**
-     * Validates that the parsed RCA has all required fields.
+     * Clamps a model-provided confidence score into the valid [0.0, 1.0] range.
      */
-    private boolean isValid(RootCauseAnalysis rca) {
-        return rca.rootCause() != null && !rca.rootCause().isBlank()
-                && rca.confidenceScore() >= 0.0 && rca.confidenceScore() <= 1.0;
+    private double clampConfidence(Double confidenceScore) {
+        if (confidenceScore == null || confidenceScore.isNaN()) {
+            return 0.5;
+        }
+        return Math.max(0.0, Math.min(1.0, confidenceScore));
+    }
+
+    /**
+     * JSON payload produced by the LLM. The correlation fields
+     * (alertId, serviceId, severity, analyzedAt) are owned by this service and
+     * rehydrated from the request arguments rather than trusted from the model.
+     */
+    record RcaPayload(
+            String rootCause,
+            List<String> affectedComponents,
+            Double confidenceScore,
+            List<String> recommendedActions,
+            String evidenceSummary) {
     }
 
     /**
@@ -242,7 +289,7 @@ public class RootCauseAnalysisAgent extends BaseAgent implements RootCauseAgent 
         java.util.regex.Matcher matcher = java.util.regex.Pattern.compile(pattern).matcher(text);
         if (matcher.find()) {
             try {
-                return Double.parseDouble(matcher.group(1));
+                return clampConfidence(Double.parseDouble(matcher.group(1)));
             } catch (NumberFormatException e) {
                 return 0.5;
             }

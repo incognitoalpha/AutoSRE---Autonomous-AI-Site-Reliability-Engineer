@@ -45,11 +45,38 @@ public final class JsonUtils {
      * @throws RuntimeException if deserialization fails
      */
     public static <T> T fromJson(String json, Class<T> clazz) {
+        if (json == null) {
+            throw new IllegalArgumentException("JSON input must not be null");
+        }
         try {
-            return MAPPER.readValue(json, clazz);
+            return MAPPER.readValue(stripMarkdownCodeFence(json), clazz);
         } catch (JsonProcessingException e) {
             throw new RuntimeException("Failed to deserialize JSON to " + clazz.getSimpleName(), e);
         }
+    }
+
+    /**
+     * Removes a surrounding Markdown code fence (for example {@code ```json ... ```})
+     * from an LLM response, leaving plain JSON untouched.
+     *
+     * @param raw the raw text that may contain a fenced JSON block
+     * @return the trimmed content without surrounding code fences
+     */
+    public static String stripMarkdownCodeFence(String raw) {
+        String trimmed = raw.trim();
+        if (!trimmed.startsWith("```")) {
+            return trimmed;
+        }
+        int firstNewline = trimmed.indexOf('\n');
+        if (firstNewline >= 0) {
+            trimmed = trimmed.substring(firstNewline + 1);
+        } else {
+            trimmed = trimmed.substring(3);
+        }
+        if (trimmed.endsWith("```")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 3);
+        }
+        return trimmed.trim();
     }
 
     /**

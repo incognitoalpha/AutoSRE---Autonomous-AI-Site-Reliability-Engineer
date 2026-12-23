@@ -10,6 +10,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.ResponseEntity;
 
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.verify;
@@ -25,9 +26,19 @@ class ApprovalControllerTest {
     @DisplayName("Approve returns 404 when plan not found")
     void approveNotFound() {
         ApprovalController controller = new ApprovalController(approvalRepository);
-        when(approvalRepository.findByPlanId("unknown-plan")).thenReturn(Optional.empty());
+        UUID planId = UUID.randomUUID();
+        when(approvalRepository.findByPlanId(planId)).thenReturn(Optional.empty());
 
-        ResponseEntity<?> response = controller.approve("unknown-plan", "admin@example.com");
+        ResponseEntity<?> response = controller.approve(planId.toString(), "admin@example.com");
+        assertTrue(response.getStatusCode().is4xxClientError());
+    }
+
+    @Test
+    @DisplayName("Approve returns 404 for malformed plan id")
+    void approveMalformedPlanId() {
+        ApprovalController controller = new ApprovalController(approvalRepository);
+
+        ResponseEntity<?> response = controller.approve("not-a-uuid", "admin");
         assertTrue(response.getStatusCode().is4xxClientError());
     }
 
@@ -35,22 +46,38 @@ class ApprovalControllerTest {
     @DisplayName("Approve updates entity and returns success")
     void approveSuccess() {
         ApprovalController controller = new ApprovalController(approvalRepository);
+        UUID planId = UUID.randomUUID();
         PendingApprovalEntity entity = PendingApprovalEntity.create(
-                "plan-001", "scaling-agent", "[]", "ASYNC", 0.85);
-        when(approvalRepository.findByPlanId("plan-001")).thenReturn(Optional.of(entity));
+                planId.toString(), "scaling-agent", "[]", "ASYNC", 0.85);
+        when(approvalRepository.findByPlanId(planId)).thenReturn(Optional.of(entity));
 
-        ResponseEntity<?> response = controller.approve("plan-001", "admin@example.com");
+        ResponseEntity<?> response = controller.approve(planId.toString(), "admin@example.com");
         assertTrue(response.getStatusCode().is2xxSuccessful());
         verify(approvalRepository).save(entity);
+    }
+
+    @Test
+    @DisplayName("Approve returns conflict when already processed")
+    void approveAlreadyProcessed() {
+        ApprovalController controller = new ApprovalController(approvalRepository);
+        UUID planId = UUID.randomUUID();
+        PendingApprovalEntity entity = PendingApprovalEntity.create(
+                planId.toString(), "scaling-agent", "[]", "SYNC", 0.85);
+        entity.approve("first-approver");
+        when(approvalRepository.findByPlanId(planId)).thenReturn(Optional.of(entity));
+
+        ResponseEntity<?> response = controller.approve(planId.toString(), "second-approver");
+        assertTrue(response.getStatusCode().value() == 409);
     }
 
     @Test
     @DisplayName("Reject returns 404 when plan not found")
     void rejectNotFound() {
         ApprovalController controller = new ApprovalController(approvalRepository);
-        when(approvalRepository.findByPlanId("unknown-plan")).thenReturn(Optional.empty());
+        UUID planId = UUID.randomUUID();
+        when(approvalRepository.findByPlanId(planId)).thenReturn(Optional.empty());
 
-        ResponseEntity<?> response = controller.reject("unknown-plan", "admin", "Not approved");
+        ResponseEntity<?> response = controller.reject(planId.toString(), "admin", "Not approved");
         assertTrue(response.getStatusCode().is4xxClientError());
     }
 
@@ -58,11 +85,12 @@ class ApprovalControllerTest {
     @DisplayName("Reject updates entity and returns success")
     void rejectSuccess() {
         ApprovalController controller = new ApprovalController(approvalRepository);
+        UUID planId = UUID.randomUUID();
         PendingApprovalEntity entity = PendingApprovalEntity.create(
-                "plan-002", "security-agent", "[]", "SYNC", 0.60);
-        when(approvalRepository.findByPlanId("plan-002")).thenReturn(Optional.of(entity));
+                planId.toString(), "security-agent", "[]", "SYNC", 0.60);
+        when(approvalRepository.findByPlanId(planId)).thenReturn(Optional.of(entity));
 
-        ResponseEntity<?> response = controller.reject("plan-002", "admin@example.com", "Needs review");
+        ResponseEntity<?> response = controller.reject(planId.toString(), "admin@example.com", "Needs review");
         assertTrue(response.getStatusCode().is2xxSuccessful());
         verify(approvalRepository).save(entity);
     }

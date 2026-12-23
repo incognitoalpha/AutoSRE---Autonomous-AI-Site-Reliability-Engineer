@@ -1,13 +1,12 @@
 package com.autosre.gateway.repository;
 
 import com.autosre.gateway.entity.PendingApprovalEntity;
+import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
-
-import java.util.List;
-import java.util.Optional;
 
 /**
  * Repository for PendingApprovalEntity persistence.
@@ -15,11 +14,13 @@ import java.util.Optional;
  * <p>Bounded context: {@code api-gateway-service}</p>
  */
 @Repository
-public interface PendingApprovalRepository extends JpaRepository<PendingApprovalEntity, Long> {
+public interface PendingApprovalRepository extends JpaRepository<PendingApprovalEntity, UUID> {
 
-    Optional<PendingApprovalEntity> findByPlanId(String planId);
+    Optional<PendingApprovalEntity> findByPlanId(UUID planId);
 
-    List<PendingApprovalEntity> findByStatus(String status);
+    Page<PendingApprovalEntity> findByApprovedAtIsNullAndRejectedAtIsNull(Pageable pageable);
 
-    Page<PendingApprovalEntity> findByStatusOrderByCreatedAtDesc(String status, Pageable pageable);
+    Page<PendingApprovalEntity> findByApprovedAtIsNotNull(Pageable pageable);
+
+    Page<PendingApprovalEntity> findByRejectedAtIsNotNull(Pageable pageable);
 }

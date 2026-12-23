@@ -3,6 +3,7 @@ package com.autosre.healing.executor;
 import com.autosre.common.exception.AgentExecutionException;
 import com.autosre.healing.model.HealingOutcomeEvent;
 import com.autosre.healing.model.RemediationAction;
+import io.fabric8.kubernetes.api.model.apps.Deployment;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,6 +11,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.util.Map;
 
 /**
  * Scales Kubernetes Deployments to a target replica count.
@@ -38,29 +40,45 @@ public final class KubernetesScaleExecutor implements HealingActionExecutor {
 
     @Override
     public HealingOutcomeEvent execute(RemediationAction.Action action) throws AgentExecutionException {
+        if (action == null) {
+            throw new AgentExecutionException("Scale action must not be null");
+        }
         long startTime = System.currentTimeMillis();
         String targetDeployment = action.target();
-        String namespace = action.parameters().getOrDefault("namespace", "default");
+        if (targetDeployment == null || targetDeployment.isBlank()) {
+            throw new AgentExecutionException("Scale action target deployment must not be blank");
+        }
+        Map<String, String> parameters = action.parameters() == null
+                ? Map.of()
+                : action.parameters();
+        String planId = parameters.getOrDefault("planId", "unknown");
+        String namespace = parameters.getOrDefault("namespace", "default");
         int targetReplicas;
 
         try {
-            String replicasStr = action.parameters().getOrDefault("replicas", "1");
+            String replicasStr = parameters.getOrDefault("replicas", "1");
             targetReplicas = Integer.parseInt(replicasStr);
         } catch (NumberFormatException e) {
-            throw new AgentExecutionException("scale-executor", "Invalid replicas parameter: " + action.parameters().get("replicas"), e);
+            throw new AgentExecutionException(
+                    "scale-executor", "Invalid replicas parameter: " + parameters.get("replicas"), e);
         }
 
         LOG.info("Executing SCALE action: deployment={}, namespace={}, replicas={}",
                 targetDeployment, namespace, targetReplicas);
 
         try {
-            var deployment = kubernetesClient.apps().deployments()
+            Deployment deployment = kubernetesClient.apps().deployments()
                     .inNamespace(namespace)
                     .withName(targetDeployment)
                     .get();
 
             if (deployment == null) {
-                throw new AgentExecutionException("Deployment not found: " + targetDeployment + " in namespace: " + namespace);
+                throw new AgentExecutionException(
+                        "Deployment not found: " + targetDeployment + " in namespace: " + namespace);
+            }
+            if (deployment.getSpec() == null || deployment.getSpec().getReplicas() == null) {
+                throw new AgentExecutionException(
+                        "Deployment spec replicas unavailable: " + targetDeployment);
             }
 
             int currentReplicas = deployment.getSpec().getReplicas();
@@ -80,7 +98,8 @@ public final class KubernetesScaleExecutor implements HealingActionExecutor {
 
             if (currentReplicas == targetReplicas) {
                 LOG.info("Deployment already at target replica count: {}", currentReplicas);
-                return buildSuccessOutcome(action, (double) currentReplicas, (double) targetReplicas, startTime);
+                return buildSuccessOutcome(
+                        planId, targetDeployment, (double) currentReplicas, (double) targetReplicas, startTime);
             }
 
             kubernetesClient.apps().deployments()
@@ -98,7 +117,7 @@ public final class KubernetesScaleExecutor implements HealingActionExecutor {
             LOG.info("Scale successful: {} -> {} replicas", currentReplicas, targetReplicas);
 
             return HealingOutcomeEvent.builder()
-                    .planId(action.parameters().getOrDefault("planId", "unknown"))
+                    .planId(planId)
                     .actionType(actionType())
                     .target(targetDeployment)
                     .success(true)
@@ -113,7 +132,7 @@ public final class KubernetesScaleExecutor implements HealingActionExecutor {
         } catch (Exception e) {
             LOG.error("Scale operation failed: deployment={}", targetDeployment, e);
             return HealingOutcomeEvent.builder()
-                    .planId(action.parameters().getOrDefault("planId", "unknown"))
+                    .planId(planId)
                     .actionType(actionType())
                     .target(targetDeployment)
                     .success(false)
@@ -132,14 +151,15 @@ public final class KubernetesScaleExecutor implements HealingActionExecutor {
                 Thread.sleep(2000);
                 waited += 2;
 
-                var status = kubernetesClient.apps().deployments()
+                Deployment current = kubernetesClient.apps().deployments()
                         .inNamespace(namespace)
                         .withName(deployment)
-                        .get()
-                        .getStatus();
-
-                int readyReplicas = status.getReadyReplicas() != null ? status.getReadyReplicas() : 0;
-                if (readyReplicas >= targetReplicas) {
+                        .get();
+                if (current == null || current.getStatus() == null) {
+                    continue;
+                }
+                Integer readyReplicas = current.getStatus().getReadyReplicas();
+                if (readyReplicas != null && readyReplicas >= targetReplicas) {
                     return true;
                 }
             } catch (InterruptedException e) {
@@ -150,11 +170,12 @@ public final class KubernetesScaleExecutor implements HealingActionExecutor {
         return false;
     }
 
-    private HealingOutcomeEvent buildSuccessOutcome(RemediationAction.Action action, double preMetric, double postMetric, long startTime) {
+    private HealingOutcomeEvent buildSuccessOutcome(
+            String planId, String target, double preMetric, double postMetric, long startTime) {
         return HealingOutcomeEvent.builder()
-                .planId(action.parameters().getOrDefault("planId", "unknown"))
+                .planId(planId)
                 .actionType(actionType())
-                .target(action.target())
+                .target(target)
                 .success(true)
                 .preMetricValue(preMetric)
                 .postMetricValue(postMetric)

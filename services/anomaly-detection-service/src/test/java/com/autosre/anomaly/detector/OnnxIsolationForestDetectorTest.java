@@ -97,12 +97,13 @@ class OnnxIsolationForestDetectorTest {
     }
 
     @Test
-    @DisplayName("init() should set modelAvailable to true if enabled")
-    void initSetsModelAvailableWhenEnabled() {
+    @DisplayName("init() leaves model unavailable when enabled but model file is missing")
+    void initLeavesModelUnavailableWhenModelFileMissing() {
         ReflectionTestUtils.setField(detector, "modelEnabled", true);
+        ReflectionTestUtils.setField(detector, "modelPath", "classpath:missing-isolation-forest.onnx");
         detector.init();
-        assertTrue(detector.isModelAvailable());
-        assertTrue(detector.supports("latency"));
+        assertFalse(detector.isModelAvailable());
+        assertFalse(detector.supports("latency"));
     }
 
     @Test

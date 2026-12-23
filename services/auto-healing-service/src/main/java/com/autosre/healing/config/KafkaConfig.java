@@ -1,9 +1,5 @@
 package com.autosre.healing.config;
 
-import com.autosre.healing.executor.HealingActionExecutor;
-import com.autosre.healing.executor.KubernetesScaleExecutor;
-import com.autosre.healing.executor.PodRestartExecutor;
-import com.autosre.healing.executor.RollbackExecutor;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.producer.ProducerConfig;
@@ -34,7 +30,7 @@ import java.util.Map;
 @Configuration
 public class KafkaConfig {
 
-    @Value("${autosre.kafka.bootstrap-servers:localhost:9092}")
+    @Value("${autosre.kafka.bootstrap-servers:localhost:29092}")
     private String bootstrapServers;
 
     @Value("${autosre.kafka.consumer-groups.healing-service:auto-healing-consumer-group}")
@@ -96,19 +92,5 @@ public class KafkaConfig {
                 .partitions(3)
                 .replicas(1)
                 .build();
-    }
-
-    @Bean
-    public Map<String, HealingActionExecutor> executorRegistry(
-            KubernetesScaleExecutor scaleExecutor,
-            PodRestartExecutor restartExecutor,
-            RollbackExecutor rollbackExecutor) {
-        Map<String, HealingActionExecutor> registry = new HashMap<>();
-        registry.put("SCALE_DEPLOYMENT", scaleExecutor);
-        registry.put("SCALE_BROKERS", scaleExecutor);
-        registry.put("RESTART_POD", restartExecutor);
-        registry.put("ROLLBACK_DEPLOYMENT", rollbackExecutor);
-        registry.put("QUARANTINE_POD", rollbackExecutor);
-        return registry;
     }
 }

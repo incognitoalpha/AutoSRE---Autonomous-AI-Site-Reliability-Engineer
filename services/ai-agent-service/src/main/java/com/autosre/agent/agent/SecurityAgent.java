@@ -38,8 +38,8 @@ public class SecurityAgent implements SpecialistAgent {
 
     @Override
     public boolean isApplicable(String anomalyType, String rootCause) {
-        String lowerType = anomalyType.toLowerCase();
-        String lowerCause = rootCause.toLowerCase();
+        String lowerType = AgentTextUtils.lower(anomalyType);
+        String lowerCause = AgentTextUtils.lower(rootCause);
 
         return lowerType.contains("security") ||
                lowerType.contains("auth") ||
@@ -101,8 +101,8 @@ public class SecurityAgent implements SpecialistAgent {
             String anomalyDescription,
             String rootCause) {
 
-        String lowerDesc = anomalyDescription.toLowerCase();
-        String lowerCause = rootCause.toLowerCase();
+        String lowerDesc = AgentTextUtils.lower(anomalyDescription);
+        String lowerCause = AgentTextUtils.lower(rootCause);
 
         if (lowerDesc.contains("unauthorized") || lowerDesc.contains("injection")) {
             return List.of(

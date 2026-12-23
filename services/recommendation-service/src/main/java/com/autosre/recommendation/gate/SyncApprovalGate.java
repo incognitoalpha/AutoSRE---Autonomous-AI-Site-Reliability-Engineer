@@ -81,6 +81,11 @@ public final class SyncApprovalGate implements ApprovalGate {
 
         PendingApproval approval = approvalOpt.get();
 
+        if (approval.isProcessed()) {
+            LOG.warn("Pending approval for planId {} was already processed", planId);
+            return false;
+        }
+
         if (approval.isExpired()) {
             LOG.warn("Pending approval for planId {} has expired", planId);
             return false;
@@ -111,6 +116,10 @@ public final class SyncApprovalGate implements ApprovalGate {
         }
 
         PendingApproval approval = approvalOpt.get();
+        if (approval.isProcessed()) {
+            LOG.warn("Pending approval for planId {} was already processed", planId);
+            return false;
+        }
         approval.reject(rejectedBy, reason);
         repository.save(approval);
 

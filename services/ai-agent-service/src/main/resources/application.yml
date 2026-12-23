@@ -3,9 +3,9 @@ spring:
     name: ai-agent-service
 
   datasource:
-    url: jdbc:postgresql://localhost:5433/autosre
-    username: autosre
-    password: ${POSTGRES_PASSWORD:autosre123}
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5433}/${POSTGRES_DB:autosre}
+    username: ${POSTGRES_USER:autosre}
+    password: ${POSTGRES_PASSWORD:}
 
   jpa:
     hibernate:
@@ -22,10 +22,11 @@ spring:
 
   flyway:
     enabled: true
+    table: flyway_schema_history_ai_agent
     locations: classpath:db/migration
 
 server:
-  port: 8081
+  port: ${SERVER_PORT:8082}
 
 # LangChain4j configuration
 langchain4j:
@@ -34,11 +35,16 @@ langchain4j:
     model: claude-sonnet-4-20250514
     max-tokens: 4096
     temperature: 0.1
+  embedding:
+    api-key: ${EMBEDDING_API_KEY:${OPENAI_API_KEY:}}
+    model: ${EMBEDDING_MODEL:text-embedding-3-small}
+    base-url: ${EMBEDDING_BASE_URL:}
 
 autosre:
   kafka:
     topics:
       anomalies: autosre.alerts.anomalies
+      plans: autosre.remediation.plans
     consumer-groups:
       agent-service: agent-service-group
 

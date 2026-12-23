@@ -21,8 +21,11 @@ import java.util.Map;
 @Configuration
 public class KafkaConfig {
 
-    @Value("${autosre.kafka.bootstrap-servers:localhost:9092}")
+    @Value("${autosre.kafka.bootstrap-servers:localhost:29092}")
     private String bootstrapServers;
+
+    @Value("${autosre.kafka.consumer-groups.gateway-service:api-gateway-ws-group}")
+    private String consumerGroup;
 
     @Value("${autosre.kafka.topics.anomalies:autosre.alerts.anomalies}")
     private String anomaliesTopic;
@@ -31,7 +34,7 @@ public class KafkaConfig {
     public ConsumerFactory<String, String> consumerFactory() {
         Map<String, Object> props = new HashMap<>();
         props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
-        props.put(ConsumerConfig.GROUP_ID_CONFIG, "api-gateway-ws-group");
+        props.put(ConsumerConfig.GROUP_ID_CONFIG, consumerGroup);
         props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
         props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
         props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "latest");

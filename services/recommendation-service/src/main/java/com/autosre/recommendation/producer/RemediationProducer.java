@@ -10,8 +10,9 @@ import org.springframework.kafka.support.SendResult;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
-
-import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * Publishes approved remediation recommendations to the Kafka remediation topic.
@@ -22,6 +23,8 @@ import java.util.concurrent.CompletableFuture;
 public class RemediationProducer {
 
     private static final Logger LOG = LoggerFactory.getLogger(RemediationProducer.class);
+
+    private static final long PUBLISH_TIMEOUT_SECONDS = 10;
 
     private final KafkaTemplate<String, RemediationRecommendation> kafkaTemplate;
     private final String remediationTopic;
@@ -64,21 +67,27 @@ public class RemediationProducer {
                 recommendation.planId(), recommendation.agentId(), recommendation.serviceId());
 
         String key = recommendation.serviceId();
-        CompletableFuture<SendResult<String, RemediationRecommendation>> future =
-                kafkaTemplate.send(remediationTopic, key, recommendation);
-
-        future.whenComplete((result, ex) -> {
-            if (ex != null) {
-                LOG.error("Failed to publish recommendation {}: {}",
-                        recommendation.planId(), ex.getMessage(), ex);
-            } else {
-                LOG.info("Recommendation {} published to topic {} partition {} offset {}",
-                        recommendation.planId(),
-                        result.getRecordMetadata().topic(),
-                        result.getRecordMetadata().partition(),
-                        result.getRecordMetadata().offset());
-            }
-        });
+        var future = kafkaTemplate.send(remediationTopic, key, recommendation);
+        try {
+            SendResult<String, RemediationRecommendation> result =
+                    future.get(PUBLISH_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            LOG.info("Recommendation {} published to topic {} partition {} offset {}",
+                    recommendation.planId(),
+                    result.getRecordMetadata().topic(),
+                    result.getRecordMetadata().partition(),
+                    result.getRecordMetadata().offset());
+        } catch (InterruptedException e) {
+            future.cancel(true);
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(
+                    "Interrupted while publishing recommendation " + recommendation.planId(), e);
+        } catch (ExecutionException | TimeoutException e) {
+            future.cancel(true);
+            LOG.error("Failed to publish recommendation {}: {}",
+                    recommendation.planId(), e.getMessage(), e);
+            throw new IllegalStateException(
+                    "Failed to publish recommendation " + recommendation.planId(), e);
+        }
     }
 
     /**

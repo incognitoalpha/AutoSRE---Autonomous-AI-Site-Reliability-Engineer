@@ -84,13 +84,17 @@ class AuditLogServiceTest {
         // Given
         long start = System.currentTimeMillis() - 3600000;
         long end = System.currentTimeMillis();
-        when(repository.findByExecutedAtBetween(start, end)).thenReturn(List.of());
+        when(repository.findByExecutedAtBetween(
+                java.time.Instant.ofEpochMilli(start),
+                java.time.Instant.ofEpochMilli(end))).thenReturn(List.of());
 
         // When
         List<AuditLogEntry> results = auditLogService.findByTimeRange(start, end);
 
         // Then
-        verify(repository).findByExecutedAtBetween(start, end);
+        verify(repository).findByExecutedAtBetween(
+                java.time.Instant.ofEpochMilli(start),
+                java.time.Instant.ofEpochMilli(end));
         assertNotNull(results);
     }
 }

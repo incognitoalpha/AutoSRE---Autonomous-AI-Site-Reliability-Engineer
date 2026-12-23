@@ -7,7 +7,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
-import java.util.List;
 
 /**
  * Repository for AuditEntity persistence.
@@ -17,7 +16,7 @@ import java.util.List;
 @Repository
 public interface AuditRepository extends JpaRepository<AuditEntity, Long> {
 
-    List<AuditEntity> findByPlanId(String planId);
+    Page<AuditEntity> findByPlanIdOrderByExecutedAtDesc(String planId, Pageable pageable);
 
     Page<AuditEntity> findByExecutedAtBetweenOrderByExecutedAtDesc(
             Instant startTime, Instant endTime, Pageable pageable);

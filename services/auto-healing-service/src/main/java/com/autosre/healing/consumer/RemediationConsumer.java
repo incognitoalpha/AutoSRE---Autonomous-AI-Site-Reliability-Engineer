@@ -11,6 +11,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -34,10 +35,38 @@ public class RemediationConsumer {
             AuditLogService auditLogService,
             FeedbackProducer feedbackProducer,
             ObjectMapper objectMapper) {
-        this.executorRegistry = executorRegistry;
+        this.executorRegistry = normalizeRegistry(executorRegistry);
         this.auditLogService = auditLogService;
         this.feedbackProducer = feedbackProducer;
         this.objectMapper = objectMapper;
+    }
+
+    /**
+     * Normalizes an injected executor map so lookups use each executor's
+     * declared action type rather than Spring bean names. Spring's collection
+     * injection for {@code Map<String, HealingActionExecutor>} keys entries by
+     * bean name, so keying by {@link HealingActionExecutor#actionType()} is
+     * required for reliable dispatch.
+     */
+    private static Map<String, HealingActionExecutor> normalizeRegistry(
+            Map<String, HealingActionExecutor> provided) {
+        Map<String, HealingActionExecutor> normalized = new java.util.LinkedHashMap<>();
+        if (provided != null) {
+            for (HealingActionExecutor executor : provided.values()) {
+                if (executor == null) {
+                    continue;
+                }
+                String type = executor.actionType();
+                if (type != null && !type.isBlank()) {
+                    normalized.put(type, executor);
+                }
+            }
+        }
+        HealingActionExecutor scaleExecutor = normalized.get("SCALE_DEPLOYMENT");
+        if (scaleExecutor != null) {
+            normalized.putIfAbsent("SCALE_BROKERS", scaleExecutor);
+        }
+        return Map.copyOf(normalized);
     }
 
     /**
@@ -52,6 +81,11 @@ public class RemediationConsumer {
     )
     public void consume(String message) {
         LOG.info("Received remediation action message");
+        if (message == null || message.isBlank()) {
+            LOG.warn("Ignoring empty remediation action message");
+            return;
+        }
+
         RemediationAction action;
         try {
             action = objectMapper.readValue(message, RemediationAction.class);
@@ -60,59 +94,90 @@ public class RemediationConsumer {
             return;
         }
 
-        LOG.info("Processing planId={}, actionType={}, confidenceScore={}",
-                action.planId(), action.approvalTier(), action.confidenceScore());
+        if (action == null) {
+            LOG.warn("Deserialized remediation action was null");
+            return;
+        }
 
-        for (RemediationAction.Action nextAction : action.actions()) {
-            executeAction(action.planId(), nextAction);
+        String planId = action.planId() != null ? action.planId() : "unknown";
+        LOG.info("Processing planId={}, actionType={}, confidenceScore={}",
+                planId, action.approvalTier(), action.confidenceScore());
+
+        List<RemediationAction.Action> actions = action.actions();
+        if (actions == null || actions.isEmpty()) {
+            LOG.warn("No actions present in remediation message for planId={}", planId);
+            return;
+        }
+
+        for (RemediationAction.Action nextAction : actions) {
+            if (nextAction == null) {
+                LOG.warn("Skipping null action for planId={}", planId);
+                continue;
+            }
+            executeAction(planId, nextAction);
         }
     }
 
     private void executeAction(String planId, RemediationAction.Action action) {
         String actionType = action.type();
-        HealingActionExecutor executor = executorRegistry.get(actionType);
+        String target = action.target();
+        HealingActionExecutor executor = actionType == null ? null : executorRegistry.get(actionType);
 
         if (executor == null) {
             LOG.warn("No executor found for action type: {}. Available types: {}",
                     actionType, executorRegistry.keySet());
+            String error = "Unknown action type: " + actionType;
             HealingOutcomeEvent outcome = HealingOutcomeEvent.builder()
                     .planId(planId)
                     .actionType(actionType)
-                    .target(action.target())
+                    .target(target)
                     .success(false)
                     .executedAt(System.currentTimeMillis())
-                    .errorMessage("Unknown action type: " + actionType)
+                    .durationMs(0)
+                    .errorMessage(error)
                     .build();
+            safeAudit(planId, actionType, target, "FAILURE", 0, error);
             publishFeedback(outcome);
             return;
         }
 
-        LOG.info("Routing action: type={}, target={}", actionType, action.target());
+        LOG.info("Routing action: type={}, target={}", actionType, target);
         try {
             HealingOutcomeEvent outcome = executor.execute(action);
-            auditLogService.logAction(
+            if (outcome == null) {
+                throw new IllegalStateException("Executor returned null outcome for " + actionType);
+            }
+            safeAudit(
                     planId,
                     actionType,
-                    action.target(),
+                    target,
                     outcome.success() ? "SUCCESS" : "FAILURE",
                     outcome.durationMs(),
                     outcome.errorMessage()
             );
             publishFeedback(outcome);
         } catch (Exception e) {
-            LOG.error("Executor failed: type={}, target={}", actionType, action.target(), e);
+            LOG.error("Executor failed: type={}, target={}", actionType, target, e);
             HealingOutcomeEvent outcome = HealingOutcomeEvent.builder()
                     .planId(planId)
                     .actionType(actionType)
-                    .target(action.target())
+                    .target(target)
                     .success(false)
                     .executedAt(System.currentTimeMillis())
                     .durationMs(0)
                     .errorMessage(e.getMessage())
                     .build();
-            auditLogService.logAction(planId, actionType, action.target(), "ERROR",
-                    0, e.getMessage());
+            safeAudit(planId, actionType, target, "ERROR", 0, e.getMessage());
             publishFeedback(outcome);
+        }
+    }
+
+    private void safeAudit(String planId, String actionType, String target,
+                           String outcome, long durationMs, String errorMessage) {
+        try {
+            auditLogService.logAction(planId, actionType, target, outcome, durationMs, errorMessage);
+        } catch (Exception e) {
+            LOG.error("Failed to persist audit log: planId={}, actionType={}", planId, actionType, e);
         }
     }
 

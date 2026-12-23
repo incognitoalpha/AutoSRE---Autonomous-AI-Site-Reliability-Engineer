@@ -15,8 +15,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Scheduled task that scans Redis for async approval plans that have
- * exceeded their TTL and publishes them to the remediation topic.
+ * Scheduled task that scans Redis for async approval plans whose approval
+ * window has elapsed and publishes them to the remediation topic unless vetoed.
  * Uses SCAN instead of KEYS to avoid blocking production Redis instances.
  *
  * <p>Bounded context: {@code recommendation-service}</p>
@@ -31,6 +31,12 @@ public final class AsyncApprovalPoller {
     private final RedisTemplate<String, Object> redisTemplate;
     private final RemediationProducer producer;
 
+    /**
+     * Creates the async approval poller.
+     *
+     * @param redisTemplate template used to scan pending plans
+     * @param producer publisher for approved plans
+     */
     public AsyncApprovalPoller(
             RedisTemplate<String, Object> redisTemplate,
             RemediationProducer producer) {
@@ -39,65 +45,75 @@ public final class AsyncApprovalPoller {
     }
 
     /**
-     * Scans for expired pending plans every 30 seconds.
-     * Uses SCAN with COUNT=100 to avoid O(N) Redis blocking.
-     * A plan is considered expired when its remaining TTL is zero or negative.
+     * Scans for due pending plans every 30 seconds.
+     * Plans remain in Redis until their deadline passes so that the poller can
+     * find and publish them; the deadline is stored in a companion key.
      */
     @Scheduled(fixedDelayString = "${autosre.async.poll-interval-ms:30000}")
     public void pollExpiredPlans() {
-        LOG.debug("Scanning for expired async approval plans");
+        LOG.debug("Scanning for async approval plans past their deadline");
 
         ScanOptions options = ScanOptions.scanOptions()
                 .match(REDIS_KEY_PREFIX + "*")
                 .count(SCAN_COUNT)
                 .build();
 
-        List<String> expiredKeys = new ArrayList<>();
+        List<String> dueKeys = new ArrayList<>();
+        long now = System.currentTimeMillis();
 
         try (Cursor<String> cursor = redisTemplate.scan(options)) {
             while (cursor.hasNext()) {
                 String key = cursor.next();
-                if (key.contains(":veto:")) {
+                if (key.contains(":veto:") || key.contains(":deadline:")) {
+                    continue;
+                }
+                UUID planId = AsyncApprovalKeys.parsePendingKey(key);
+                if (planId == null) {
+                    LOG.warn("Invalid plan ID in key: {}", key);
                     continue;
                 }
                 try {
-                    Long ttl = redisTemplate.getExpire(key);
-                    if (ttl != null && ttl <= 0) {
-                        expiredKeys.add(key);
+                    if (isDue(key, planId, now)) {
+                        dueKeys.add(key);
                     }
                 } catch (Exception e) {
-                    LOG.error("Error checking key {}: {}", key, e.getMessage());
+                    LOG.error("Error checking deadline for key {}: {}", key, e.getMessage());
                 }
             }
+        } catch (Exception e) {
+            LOG.error("Failed to scan pending async approval plans: {}", e.getMessage(), e);
+            return;
         }
 
-        for (String key : expiredKeys) {
-            UUID planId = extractPlanId(key);
+        for (String key : dueKeys) {
+            UUID planId = AsyncApprovalKeys.parsePendingKey(key);
             if (planId != null) {
                 publishIfNotVetoed(planId, key);
             }
         }
 
-        if (!expiredKeys.isEmpty()) {
-            LOG.info("Found {} expired async plans to process", expiredKeys.size());
+        if (!dueKeys.isEmpty()) {
+            LOG.info("Processed {} async approval plans past their deadline", dueKeys.size());
         }
     }
 
-    private UUID extractPlanId(String key) {
-        String planIdStr = key.replace(REDIS_KEY_PREFIX, "");
-        try {
-            return UUID.fromString(planIdStr);
-        } catch (IllegalArgumentException e) {
-            LOG.warn("Invalid plan ID in key: {}", key);
-            return null;
+    private boolean isDue(String planKey, UUID planId, long nowEpochMs) {
+        Object deadlineValue = redisTemplate.opsForValue().get(AsyncApprovalKeys.deadlineKey(planId));
+        if (deadlineValue instanceof Number number) {
+            return number.longValue() <= nowEpochMs;
         }
+        // Legacy fallback for plans stored without an explicit deadline key.
+        Long ttl = redisTemplate.getExpire(planKey);
+        return ttl != null && ttl <= 0;
     }
 
     private void publishIfNotVetoed(UUID planId, String planKey) {
-        String vetoKey = REDIS_KEY_PREFIX + "veto:" + planId;
+        String vetoKey = AsyncApprovalKeys.vetoKey(planId);
+        String deadlineKey = AsyncApprovalKeys.deadlineKey(planId);
         if (Boolean.TRUE.equals(redisTemplate.hasKey(vetoKey))) {
             LOG.info("Plan {} was vetoed, not publishing", planId);
             redisTemplate.delete(planKey);
+            redisTemplate.delete(deadlineKey);
             return;
         }
 
@@ -105,6 +121,7 @@ public final class AsyncApprovalPoller {
         if (!(value instanceof RemediationPlanWrapper)) {
             LOG.warn("Plan {} not found or invalid type, skipping", planId);
             redisTemplate.delete(planKey);
+            redisTemplate.delete(deadlineKey);
             return;
         }
 
@@ -112,6 +129,7 @@ public final class AsyncApprovalPoller {
         try {
             producer.publishApproved(plan);
             redisTemplate.delete(planKey);
+            redisTemplate.delete(deadlineKey);
             LOG.info("Published expired async plan: planId={}", planId);
         } catch (Exception e) {
             LOG.error("Failed to publish expired plan {}: {}", planId, e.getMessage(), e);

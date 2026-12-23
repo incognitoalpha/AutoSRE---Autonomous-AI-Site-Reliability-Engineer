@@ -46,8 +46,8 @@ public class PredictiveAgent implements SpecialistAgent {
 
     @Override
     public boolean isApplicable(String anomalyType, String rootCause) {
-        String lowerType = anomalyType.toLowerCase();
-        String lowerCause = rootCause.toLowerCase();
+        String lowerType = AgentTextUtils.lower(anomalyType);
+        String lowerCause = AgentTextUtils.lower(rootCause);
 
         return lowerType.contains("predict") ||
                lowerType.contains("trend") ||
@@ -162,7 +162,7 @@ public class PredictiveAgent implements SpecialistAgent {
             double projectedValue) {
 
         List<RemediationAction> actions = new ArrayList<>();
-        String lowerMetric = metricType.toLowerCase();
+        String lowerMetric = AgentTextUtils.lower(metricType);
         boolean isExhaustion = projectedValue > CRITICAL_THRESHOLD;
         boolean isWarning = projectedValue > WARNING_THRESHOLD;
 
@@ -230,7 +230,7 @@ public class PredictiveAgent implements SpecialistAgent {
             String anomalyDescription,
             String rootCause) {
 
-        String lowerDesc = anomalyDescription.toLowerCase();
+        String lowerDesc = AgentTextUtils.lower(anomalyDescription);
 
         if (lowerDesc.contains("heap") || lowerDesc.contains("memory")) {
             return List.of(

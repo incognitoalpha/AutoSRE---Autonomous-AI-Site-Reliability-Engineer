@@ -74,6 +74,7 @@ class AsyncApprovalGateTest {
 
         assertEquals(ApprovalGate.ApprovalDecision.PENDING, decision);
         verify(valueOperations).set(eq("autosre:pending:async:" + plan.planId()), eq(plan), any(Duration.class));
+        verify(valueOperations).set(eq("autosre:pending:async:deadline:" + plan.planId()), any(), any(Duration.class));
     }
 
     @Test
@@ -88,13 +89,13 @@ class AsyncApprovalGateTest {
 
     @Test
     void testIsVetoedTrue() {
-        when(redisTemplate.hasKey("autosre:pending:async:veto:" + plan.planId())).thenReturn(true);
+        when(vetoChecker.hasVeto(plan.planId().toString())).thenReturn(true);
         assertTrue(gate.isVetoed(plan.planId()));
     }
 
     @Test
     void testIsVetoedFalse() {
-        when(redisTemplate.hasKey("autosre:pending:async:veto:" + plan.planId())).thenReturn(false);
+        when(vetoChecker.hasVeto(plan.planId().toString())).thenReturn(false);
         assertFalse(gate.isVetoed(plan.planId()));
     }
 
@@ -129,7 +130,7 @@ class AsyncApprovalGateTest {
 
     @Test
     void testCheckAndPublishVetoed() {
-        when(redisTemplate.hasKey("autosre:pending:async:veto:" + plan.planId())).thenReturn(true);
+        when(vetoChecker.hasVeto(plan.planId().toString())).thenReturn(true);
 
         gate.checkAndPublish(plan.planId());
 
@@ -138,7 +139,7 @@ class AsyncApprovalGateTest {
 
     @Test
     void testCheckAndPublishNotFound() {
-        when(redisTemplate.hasKey("autosre:pending:async:veto:" + plan.planId())).thenReturn(false);
+        when(vetoChecker.hasVeto(plan.planId().toString())).thenReturn(false);
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         when(valueOperations.get("autosre:pending:async:" + plan.planId())).thenReturn(null);
 
@@ -149,7 +150,7 @@ class AsyncApprovalGateTest {
 
     @Test
     void testCheckAndPublishSuccess() {
-        when(redisTemplate.hasKey("autosre:pending:async:veto:" + plan.planId())).thenReturn(false);
+        when(vetoChecker.hasVeto(plan.planId().toString())).thenReturn(false);
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         when(valueOperations.get("autosre:pending:async:" + plan.planId())).thenReturn(plan);
 
@@ -161,14 +162,13 @@ class AsyncApprovalGateTest {
 
     @Test
     void testCheckAndPublishException() {
-        when(redisTemplate.hasKey("autosre:pending:async:veto:" + plan.planId())).thenReturn(false);
+        when(vetoChecker.hasVeto(plan.planId().toString())).thenReturn(false);
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         when(valueOperations.get("autosre:pending:async:" + plan.planId())).thenReturn(plan);
         doThrow(new RuntimeException("Kafka error")).when(producer).publishApproved(plan);
 
         gate.checkAndPublish(plan.planId());
 
-        // Assuming it catches the exception and does not throw further
         verify(producer).publishApproved(plan);
     }
 }

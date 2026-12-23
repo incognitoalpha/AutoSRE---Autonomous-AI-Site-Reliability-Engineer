@@ -1,8 +1,13 @@
 package com.autosre.anomaly.consumer;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
@@ -35,41 +40,84 @@ public class LogsConsumer {
         Pattern.compile("(?i)out of memory", Pattern.CASE_INSENSITIVE)
     );
 
-    private static final Map<String, Integer> ERROR_COUNTS = new ConcurrentHashMap<>();
     private static final int ERROR_THRESHOLD = 10;
     private static final long WINDOW_MS = 60_000;
 
+    private final Map<String, ErrorWindow> errorCounts = new ConcurrentHashMap<>();
     private final AlertProducer alertProducer;
+    private final Clock clock;
 
+    /**
+     * Creates a logs consumer using the system UTC clock.
+     *
+     * @param alertProducer the producer used to publish alerts
+     */
     public LogsConsumer(AlertProducer alertProducer) {
-        this.alertProducer = alertProducer;
+        this(alertProducer, Clock.systemUTC());
     }
 
+    /**
+     * Creates a logs consumer with an injectable clock (primarily for testing).
+     *
+     * @param alertProducer the producer used to publish alerts
+     * @param clock the clock used to evaluate the sliding window
+     */
+    public LogsConsumer(AlertProducer alertProducer, Clock clock) {
+        this.alertProducer = alertProducer;
+        this.clock = clock;
+    }
+
+    /**
+     * Consumes a log telemetry event and increments the error count for its service
+     * when the event is at an error level or the message contains an error pattern.
+     *
+     * @param event the log telemetry event to process
+     */
     @KafkaListener(
         topics = "${autosre.kafka.topics.logs}",
         groupId = "${autosre.kafka.consumer-groups.logs-consumer}",
         containerFactory = "logsListenerContainerFactory"
     )
     public void consume(TelemetryEvent event) {
+        if (event == null) {
+            LOG.warn("Ignoring null log event");
+            return;
+        }
         LOG.debug("Received log event: service={}, level={}, message={}",
             event.serviceId(), event.getLabel("level"), event.getLabel("message"));
 
         try {
             String message = event.getLabel("message");
-            String level = event.getLabel("level").toUpperCase();
+            String level = event.getLabel("level").toUpperCase(Locale.ROOT);
 
             if (isErrorLevel(level) || containsErrorPattern(message)) {
-                incrementErrorCount(event.serviceId());
+                AtomicInteger thresholdCount = new AtomicInteger();
+                errorCounts.compute(event.serviceId(), (serviceId, current) -> {
+                    long now = clock.millis();
+                    int nextCount;
+                    long windowStart;
+                    if (current == null || now - current.windowStartMs() >= WINDOW_MS) {
+                        windowStart = now;
+                        nextCount = 1;
+                    } else {
+                        windowStart = current.windowStartMs();
+                        nextCount = current.count() + 1;
+                    }
+                    if (nextCount >= ERROR_THRESHOLD) {
+                        thresholdCount.set(nextCount);
+                        return null;
+                    }
+                    return new ErrorWindow(windowStart, nextCount);
+                });
 
-                int errorCount = ERROR_COUNTS.getOrDefault(event.serviceId(), 0);
-                if (errorCount >= ERROR_THRESHOLD) {
-                    publishAnomalyAlert(event, errorCount);
-                    ERROR_COUNTS.put(event.serviceId(), 0);
+                if (thresholdCount.get() >= ERROR_THRESHOLD) {
+                    publishAnomalyAlert(event, thresholdCount.get());
                 }
             }
-        } catch (Exception e) {
-            LOG.error("Error processing log event for service {}: {}",
+        } catch (RuntimeException e) {
+            LOG.error("Error processing log event for service={}: {}",
                 event.serviceId(), e.getMessage(), e);
+            throw e;
         }
     }
 
@@ -83,10 +131,6 @@ public class LogsConsumer {
         }
         return ERROR_PATTERNS.stream()
             .anyMatch(pattern -> pattern.matcher(message).find());
-    }
-
-    private void incrementErrorCount(String serviceId) {
-        ERROR_COUNTS.merge(serviceId, 1, Integer::sum);
     }
 
     private void publishAnomalyAlert(TelemetryEvent event, int errorCount) {
@@ -103,7 +147,7 @@ public class LogsConsumer {
             stats,
             "LOG_PATTERN",
             0.75,
-            java.time.Instant.now(),
+            Instant.now(),
             event.traceId(),
             List.of(event.serviceId())
         );
@@ -112,11 +156,24 @@ public class LogsConsumer {
         alertProducer.publishAlert(alert);
     }
 
+    /**
+     * Returns a snapshot of the current error counts per service.
+     *
+     * @return map of service ID to current error count in the active window
+     */
     public Map<String, Integer> getCurrentErrorCounts() {
-        return new ConcurrentHashMap<>(ERROR_COUNTS);
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        errorCounts.forEach((serviceId, window) -> counts.put(serviceId, window.count()));
+        return counts;
     }
 
+    /**
+     * Resets all tracked error counts.
+     */
     public void resetErrorCounts() {
-        ERROR_COUNTS.clear();
+        errorCounts.clear();
+    }
+
+    private record ErrorWindow(long windowStartMs, int count) {
     }
 }

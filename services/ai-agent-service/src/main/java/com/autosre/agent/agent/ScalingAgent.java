@@ -64,8 +64,8 @@ public class ScalingAgent implements SpecialistAgent {
 
     @Override
     public boolean isApplicable(String anomalyType, String rootCause) {
-        String lowerType = anomalyType.toLowerCase();
-        String lowerCause = rootCause.toLowerCase();
+        String lowerType = AgentTextUtils.lower(anomalyType);
+        String lowerCause = AgentTextUtils.lower(rootCause);
 
         return lowerType.contains("cpu") || lowerType.contains("memory") ||
                lowerType.contains("scale") || lowerType.contains("capacity") ||

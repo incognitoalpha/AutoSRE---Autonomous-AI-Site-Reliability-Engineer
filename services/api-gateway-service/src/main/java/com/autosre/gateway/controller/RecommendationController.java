@@ -3,11 +3,13 @@ package com.autosre.gateway.controller;
 import com.autosre.gateway.dto.RecommendationDto;
 import com.autosre.gateway.entity.PendingApprovalEntity;
 import com.autosre.gateway.repository.PendingApprovalRepository;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -15,8 +17,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * REST controller for recommendation management.
@@ -51,13 +56,17 @@ public class RecommendationController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         LOG.info("Listing recommendations: status={}, page={}, size={}", status, page, size);
-        PageRequest pageRequest = PageRequest.of(page, size);
+        PageRequest pageRequest = PageRequest.of(page, size,
+                Sort.by(Sort.Direction.DESC, "createdAt"));
         Page<PendingApprovalEntity> entities;
-        if (status != null && !status.isEmpty()) {
-            entities = approvalRepository.findByStatusOrderByCreatedAtDesc(status, pageRequest);
-        } else {
-            entities = approvalRepository.findAll(pageRequest);
-        }
+        String normalizedStatus = status == null ? "" : status.trim().toUpperCase(Locale.ROOT);
+        entities = switch (normalizedStatus) {
+            case "APPROVED" -> approvalRepository.findByApprovedAtIsNotNull(pageRequest);
+            case "REJECTED" -> approvalRepository.findByRejectedAtIsNotNull(pageRequest);
+            case "PENDING" -> approvalRepository
+                    .findByApprovedAtIsNullAndRejectedAtIsNull(pageRequest);
+            default -> approvalRepository.findAll(pageRequest);
+        };
         Page<RecommendationDto> dtos = entities.map(this::toDto);
         return ResponseEntity.ok(dtos);
     }
@@ -71,37 +80,63 @@ public class RecommendationController {
     @GetMapping("/{planId}")
     public ResponseEntity<RecommendationDto> getRecommendation(@PathVariable String planId) {
         LOG.info("Fetching recommendation: planId={}", planId);
-        return approvalRepository.findByPlanId(planId)
-                .map(this::toDto)
+        Optional<PendingApprovalEntity> entity;
+        try {
+            entity = approvalRepository.findByPlanId(UUID.fromString(planId));
+        } catch (IllegalArgumentException e) {
+            LOG.warn("Invalid planId for recommendation lookup: {}", planId);
+            return ResponseEntity.notFound().build();
+        }
+        return entity.map(this::toDto)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
     }
 
     private RecommendationDto toDto(PendingApprovalEntity entity) {
         List<RecommendationDto.ActionDto> actions = parseActions(entity.getActionsJson());
+        long approvedAt = entity.getApprovedAt() != null
+                ? entity.getApprovedAt().toEpochMilli()
+                : 0L;
         return new RecommendationDto(
-                entity.getPlanId(),
+                entity.getPlanId().toString(),
                 entity.getAgentId(),
                 actions,
-                entity.getApprovalTier(),
+                entity.getTier(),
                 entity.getConfidenceScore(),
-                entity.getCreatedAt(),
-                entity.getDecidedBy() != null ? entity.getDecidedBy() : "pending"
+                approvedAt,
+                entity.getApprovedBy() != null ? entity.getApprovedBy() : "pending"
         );
     }
 
     private List<RecommendationDto.ActionDto> parseActions(String actionsJson) {
+        if (actionsJson == null || actionsJson.isBlank()) {
+            return List.of();
+        }
         try {
-            List<Map<String, String>> rawActions = objectMapper.readValue(actionsJson,
-                    new com.fasterxml.jackson.core.type.TypeReference<List<Map<String, String>>>() { });
-            return rawActions.stream().map(m ->
-                    new RecommendationDto.ActionDto(
-                            m.getOrDefault("type", ""),
-                            m.getOrDefault("target", ""),
-                            m.getOrDefault("parameters", "{}")
-                    )).toList();
+            JsonNode root = objectMapper.readTree(actionsJson);
+            if (!root.isArray()) {
+                return List.of();
+            }
+            List<RecommendationDto.ActionDto> actions = new ArrayList<>();
+            for (JsonNode node : root) {
+                String actionType = node.has("actionType")
+                        ? node.get("actionType").asText("")
+                        : node.path("type").asText("");
+                String target = node.path("target").asText("");
+                JsonNode parametersNode = node.get("parameters");
+                String parameters;
+                if (parametersNode == null || parametersNode.isNull()) {
+                    parameters = "{}";
+                } else if (parametersNode.isTextual()) {
+                    parameters = parametersNode.asText();
+                } else {
+                    parameters = parametersNode.toString();
+                }
+                actions.add(new RecommendationDto.ActionDto(actionType, target, parameters));
+            }
+            return List.copyOf(actions);
         } catch (Exception e) {
-            LOG.warn("Failed to parse actions JSON: {}", actionsJson);
+            LOG.warn("Failed to parse actions JSON: {}", e.getMessage());
             return List.of();
         }
     }

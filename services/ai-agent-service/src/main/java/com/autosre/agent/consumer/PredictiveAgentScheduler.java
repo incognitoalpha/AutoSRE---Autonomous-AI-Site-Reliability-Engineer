@@ -2,7 +2,6 @@ package com.autosre.agent.consumer;
 
 import com.autosre.agent.model.PredictiveAlert;
 import com.autosre.agent.agent.PredictiveAgent;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
@@ -26,8 +25,10 @@ public class PredictiveAgentScheduler {
 
     private static final Logger LOG = LoggerFactory.getLogger(PredictiveAgentScheduler.class);
     private static final String MONITORED_SERVICES_KEY = "autosre:monitored:services";
-    private static final Duration METRICS_WINDOW = Duration.ofMinutes(30);
     private static final String METRICS_KEY_PREFIX = "autosre:metrics:";
+    private static final String PREDICTIVE_ALERTS_KEY = "autosre:alerts:predictive";
+    private static final long MAX_STORED_ALERTS = 1000L;
+    private static final int SAMPLE_INTERVAL_MINUTES = 5;
 
     private final PredictiveAgent predictiveAgent;
     private final RedisTemplate<String, Object> redisTemplate;
@@ -67,14 +68,33 @@ public class PredictiveAgentScheduler {
                                 serviceId, alert.predictedFailureType(), alert.predictedTimeMinutes());
                     }
                 } catch (Exception e) {
-                    LOG.error("Failed to analyze service {}: {}", serviceId, e.getMessage());
+                    LOG.error("Failed to analyze service {}: {}", serviceId, e.getMessage(), e);
                 }
             }
 
-            LOG.info("Predictive analysis cycle complete: {} alerts generated", alerts.size());
+            for (PredictiveAlert alert : alerts) {
+                publishAlert(alert);
+            }
+
+            LOG.info("Predictive analysis cycle complete: {} alerts generated, {} published",
+                    alerts.size(), alerts.size());
 
         } catch (Exception e) {
             LOG.error("Predictive analysis cycle failed: {}", e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Publishes a generated predictive alert to the Redis alert stream so that
+     * downstream consumers (API gateway, recommendation service) can act on it.
+     */
+    private void publishAlert(PredictiveAlert alert) {
+        try {
+            redisTemplate.opsForList().leftPush(PREDICTIVE_ALERTS_KEY, alert);
+            redisTemplate.opsForList().trim(PREDICTIVE_ALERTS_KEY, 0, MAX_STORED_ALERTS - 1);
+        } catch (Exception e) {
+            LOG.error("Failed to publish predictive alert alertId={}, service={}: {}",
+                    alert.alertId(), alert.serviceId(), e.getMessage(), e);
         }
     }
 
@@ -88,7 +108,9 @@ public class PredictiveAgentScheduler {
                 return List.of();
             }
             return services.stream()
+                    .filter(value -> value != null && !value.toString().isBlank())
                     .map(Object::toString)
+                    .distinct()
                     .toList();
         } catch (Exception e) {
             LOG.warn("Failed to retrieve monitored services: {}", e.getMessage());
@@ -131,7 +153,6 @@ public class PredictiveAgentScheduler {
     /**
      * Retrieves metric history from Redis.
      */
-    @SuppressWarnings("unchecked")
     private List<Double> retrieveMetricHistory(String serviceId, String metricType) {
         try {
             String key = METRICS_KEY_PREFIX + serviceId + ":" + metricType;
@@ -139,21 +160,33 @@ public class PredictiveAgentScheduler {
             if (values == null) {
                 return List.of();
             }
-            return values.stream()
-                    .map(v -> {
-                        if (v instanceof Double) {
-                            return (Double) v;
-                        }
-                        if (v instanceof Number) {
-                            return ((Number) v).doubleValue();
-                        }
-                        return Double.parseDouble(v.toString());
-                    })
-                    .toList();
+            List<Double> parsed = new ArrayList<>();
+            for (Object value : values) {
+                Double numeric = toDouble(value);
+                if (numeric != null) {
+                    parsed.add(numeric);
+                }
+            }
+            return List.copyOf(parsed);
         } catch (Exception e) {
             LOG.debug("Failed to retrieve {} metrics for {}: {}",
                     metricType, serviceId, e.getMessage());
             return List.of();
+        }
+    }
+
+    private Double toDouble(Object value) {
+        if (value instanceof Number number) {
+            return number.doubleValue();
+        }
+        if (value == null) {
+            return null;
+        }
+        try {
+            return Double.parseDouble(value.toString());
+        } catch (NumberFormatException e) {
+            LOG.debug("Ignoring non-numeric metric sample: {}", value);
+            return null;
         }
     }
 
@@ -213,7 +246,8 @@ public class PredictiveAgentScheduler {
         }
 
         double intercept = (sumY - slope * sumX) / n;
-        return intercept + slope * (n + 4);
+        int forwardSamples = 20 / SAMPLE_INTERVAL_MINUTES;
+        return intercept + slope * (n - 1 + forwardSamples);
     }
 
     /**
@@ -238,7 +272,7 @@ public class PredictiveAgentScheduler {
     }
 
     /**
-     * Estimates minutes until failure threshold is reached.
+     * Estimates minutes until the threshold is reached from the observed slope.
      */
     private int estimateTimeToFailure(List<Double> values, double current, double projected) {
         if (values.size() < 3) {
@@ -266,14 +300,22 @@ public class PredictiveAgentScheduler {
         }
 
         double threshold = 0.95;
-        return (int) Math.max(5, Math.min(30, (threshold - current) / slope * 5));
+        double samplesToThreshold = (threshold - current) / slope;
+        double minutes = samplesToThreshold * SAMPLE_INTERVAL_MINUTES;
+        return (int) Math.max(5, Math.min(30, minutes));
     }
 
     /**
      * Manually triggers predictive analysis for a specific service.
      * Can be called from REST endpoint or other services.
+     *
+     * @param serviceId the service to analyze
+     * @return the generated predictive alert, or null when no failure is predicted
      */
     public PredictiveAlert triggerAnalysis(String serviceId) {
+        if (serviceId == null || serviceId.isBlank()) {
+            throw new IllegalArgumentException("serviceId must not be blank");
+        }
         LOG.info("Manual predictive analysis triggered for service={}", serviceId);
         return analyzeService(serviceId);
     }
