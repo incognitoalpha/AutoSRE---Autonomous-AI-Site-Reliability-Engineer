@@ -1,5 +1,33 @@
 # AutoSRE Session Log
 
+## Session — 2026-12-24 (Live Verification Gates and Runtime Hardening)
+
+### Completed
+- Fixed service startup and integration defects:
+  - `ai-agent-service` / `auto-healing-service`: explicit `ObjectMapper` beans (`JacksonConfig`).
+  - `anomaly-detection-service`: `LogsConsumer` constructor now `@Autowired`; Kafka consumers wrapped in `ErrorHandlingDeserializer` with non-retryable poison-pill handling so healing feedback events on the shared metrics topic are skipped instead of blocking partitions.
+  - `recommendation-service`: approval gates injected with explicit `@Qualifier` in `RemediationPlanConsumer`; Kafka bootstrap default aligned to `localhost:29092`.
+  - `api-gateway-service`: removed `spring-boot-starter-web` / WebFlux conflict and added Flyway migration support.
+  - `auto-healing-service`: added Flyway dependencies and BouncyCastle PKIX for local EC kubeconfig keys; `KubernetesConfig` honors local kubeconfig; `RemediationConsumer` preserves the outer `planId` in healing feedback events.
+  - Local defaults: Kafka bootstrap `localhost:29092`; Anthropic/embedding base URLs configurable for local mock server; Kafka healthcheck fixed in `docker-compose.yml`.
+- Passed all remaining verification gates against real local infrastructure:
+  - M2-VG-04: synthetic `AnomalyAlert` published to Kafka; incident row persisted in `incidents` with non-null `root_cause` and 1536-dim `embedding`.
+  - M5-VG-02: `SCALE_DEPLOYMENT` plan executed against k3d; `payment-service` scaled 1 -> 2; `audit_log` row `SUCCESS` (4507ms).
+  - M6-VG-02: Swagger UI returned HTTP 200 at `http://localhost:8080/swagger-ui.html`; OpenAPI docs list all endpoints.
+  - M6-VG-03: `ws://localhost:8080/ws/alerts` received synthetic alert in 1807ms (< 3s).
+  - M7-VG-04: rewrote `scripts/simulate-incident.sh` for full lifecycle verification. Run passed: 30 baseline + 200 high-latency events -> MAD anomaly alert -> RCA + incident persisted (1536-dim embedding) -> `SCALE_DEPLOYMENT` plan -> async approval auto-approved after 5-minute window -> action published -> k3d replicas 1 -> 2 with `audit_log` `SUCCESS` -> feedback metric with matching `planId` on `autosre.telemetry.metrics`; audit API entry verified.
+
+### Build Status
+✅ `./gradlew build --console=plain` — BUILD SUCCESSFUL
+✅ Tests: 73 suites, 311 tests, 0 failures/errors/skips
+✅ Checkstyle: 0 violations
+
+### Verification Gate Summary
+- All PRD verification gates complete (0 unchecked items remaining).
+
+### Next Session Starts At
+- PRD complete; ready for final review/demo.
+
 ## Session — 2026-12-24 (Pipeline Hardening and Bug Fixes)
 
 ### Completed

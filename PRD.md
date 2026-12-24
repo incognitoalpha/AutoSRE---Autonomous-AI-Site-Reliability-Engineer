@@ -306,6 +306,7 @@ autosre/
 | Cache | Redis (Lettuce client) | Redis 7.x |
 | ML Runtime | ONNX Runtime for Java | 1.18.0 |
 | Kubernetes Client | fabric8 Kubernetes Client | 6.13.x |
+| Kubernetes Client TLS | BouncyCastle PKIX (`org.bouncycastle:bcpkix-jdk18on`) | 1.78.1 (required by fabric8 to load EC private keys from local kubeconfigs) |
 | Observability | Micrometer + Prometheus | Micrometer 1.13.x |
 | Tracing | OpenTelemetry Java SDK | 1.39.x |
 | Testing | JUnit 5 + Mockito + Testcontainers | JUnit 5.11, Mockito 5.x, TC 1.20.x |
@@ -687,7 +688,7 @@ V4__add_incident_embedding_column.sql
 - [x] M2-VG-01: Run `./gradlew :ai-agent-service:test` — all tests green (118 tests passed)
 - [x] M2-VG-02: Run `./gradlew :ai-agent-service:checkstyleMain` — zero violations
 - [x] M2-VG-03: Run `./gradlew :ai-agent-service:build` — BUILD SUCCESSFUL
-- [ ] M2-VG-04: Integration test: publish a synthetic `AnomalyAlert` to Kafka; verify incident row appears in `incidents` table with non-null `root_cause` and `embedding`
+- [x] M2-VG-04: Integration test: publish a synthetic `AnomalyAlert` to Kafka; verify incident row appears in `incidents` table with non-null `root_cause` and `embedding`
 
 ---
 
@@ -746,7 +747,7 @@ V4__add_incident_embedding_column.sql
 
 **✅ VERIFICATION GATE M5:**
 - [x] M5-VG-01: Run `./gradlew :auto-healing-service:test` — all tests green (mock fabric8 client)
-- [ ] M5-VG-02: Integration test with a real local Kubernetes cluster (k3d or kind): deploy a test `Deployment`; trigger scale action; verify replica count changes
+- [x] M5-VG-02: Integration test with a real local Kubernetes cluster (k3d or kind): deploy a test `Deployment`; trigger scale action; verify replica count changes
 - [x] M5-VG-03: Verify audit log row is written after every execution attempt
 - [x] M5-VG-04: Run `./gradlew :auto-healing-service:build` — BUILD SUCCESSFUL
 
@@ -767,8 +768,8 @@ V4__add_incident_embedding_column.sql
 
 **✅ VERIFICATION GATE M6:**
 - [x] M6-VG-01: Run `./gradlew :api-gateway-service:test` — all tests green (WebTestClient for REST; mock Kafka for WebSocket)
-- [ ] M6-VG-02: Run service locally; confirm Swagger UI renders at `http://localhost:8080/swagger-ui.html` with all endpoints listed
-- [ ] M6-VG-03: WebSocket test: connect to `ws://localhost:8080/ws/alerts`; publish synthetic alert to Kafka; verify message arrives at WebSocket client within 3 seconds
+- [x] M6-VG-02: Run service locally; confirm Swagger UI renders at `http://localhost:8080/swagger-ui.html` with all endpoints listed
+- [x] M6-VG-03: WebSocket test: connect to `ws://localhost:8080/ws/alerts`; publish synthetic alert to Kafka; verify message arrives at WebSocket client within 3 seconds
 - [x] M6-VG-04: Run `./gradlew :api-gateway-service:build` — BUILD SUCCESSFUL
 
 ---
@@ -789,7 +790,7 @@ V4__add_incident_embedding_column.sql
 - [x] M7-VG-01: Run `./gradlew test` from root — all tests across all services green
 - [x] M7-VG-02: Run `./gradlew checkstyleMain` from root — zero violations across all services
 - [x] M7-VG-03: Run `./gradlew build` from root — BUILD SUCCESSFUL for all subprojects
-- [ ] M7-VG-04: Run `scripts/simulate-incident.sh` — full end-to-end scenario completes; audit log contains the complete incident lifecycle
+- [x] M7-VG-04: Run `scripts/simulate-incident.sh` - full end-to-end scenario completes; audit log contains the complete incident lifecycle
 - [x] M7-VG-05: Run `helm lint helm/autosre/` — no errors or warnings
 - [x] M7-VG-06: Update this `PRD.md` — set document status at top to `🟢 Complete`
 
