@@ -38,6 +38,9 @@ public class LangChainConfig {
     @Value("${langchain4j.embedding.base-url:}")
     private String embeddingBaseUrl;
 
+    @Value("${langchain4j.anthropic.base-url:}")
+    private String anthropicBaseUrl;
+
     /**
      * Creates the Anthropic chat model for LLM-based agent reasoning.
      *
@@ -45,12 +48,15 @@ public class LangChainConfig {
      */
     @Bean
     public AnthropicChatModel anthropicChatModel() {
-        return AnthropicChatModel.builder()
+        AnthropicChatModel.AnthropicChatModelBuilder builder = AnthropicChatModel.builder()
                 .apiKey(apiKey)
                 .modelName(modelName)
                 .maxTokens(maxTokens)
-                .temperature(temperature)
-                .build();
+                .temperature(temperature);
+        if (anthropicBaseUrl != null && !anthropicBaseUrl.isBlank()) {
+            builder.baseUrl(anthropicBaseUrl);
+        }
+        return builder.build();
     }
 
     /**

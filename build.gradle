@@ -154,7 +154,6 @@ project(':services:api-gateway-service') {
     dependencies {
         implementation project(':shared:autosre-common')
         implementation "org.springframework.boot:spring-boot-starter-webflux:${springBootVersion}"
-        implementation "org.springframework.boot:spring-boot-starter-web:${springBootVersion}"
         implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
         implementation 'org.postgresql:postgresql:42.7.4'
         implementation 'org.springframework.kafka:spring-kafka:3.2.5'

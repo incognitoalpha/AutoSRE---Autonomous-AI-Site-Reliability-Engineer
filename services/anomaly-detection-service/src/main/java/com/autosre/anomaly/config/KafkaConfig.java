@@ -18,6 +18,8 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.core.ProducerFactory;
 import org.springframework.kafka.listener.CommonErrorHandler;
 import org.springframework.kafka.listener.DefaultErrorHandler;
+import org.springframework.kafka.support.serializer.DeserializationException;
+import org.springframework.kafka.support.serializer.ErrorHandlingDeserializer;
 import org.springframework.kafka.support.serializer.JsonDeserializer;
 import org.springframework.kafka.support.serializer.JsonSerializer;
 import org.springframework.util.backoff.FixedBackOff;
@@ -60,7 +62,9 @@ public class KafkaConfig {
         deserializer.setRemoveTypeHeaders(false);
         deserializer.addTrustedPackages("com.autosre.anomaly.model");
         deserializer.setUseTypeMapperForKey(true);
-        return new DefaultKafkaConsumerFactory<>(props, new StringDeserializer(), deserializer);
+        ErrorHandlingDeserializer<TelemetryEvent> safeDeserializer =
+            new ErrorHandlingDeserializer<>(deserializer);
+        return new DefaultKafkaConsumerFactory<>(props, new StringDeserializer(), safeDeserializer);
     }
 
     /**
@@ -75,7 +79,9 @@ public class KafkaConfig {
         deserializer.setRemoveTypeHeaders(false);
         deserializer.addTrustedPackages("com.autosre.anomaly.model");
         deserializer.setUseTypeMapperForKey(true);
-        return new DefaultKafkaConsumerFactory<>(props, new StringDeserializer(), deserializer);
+        ErrorHandlingDeserializer<TelemetryEvent> safeDeserializer =
+            new ErrorHandlingDeserializer<>(deserializer);
+        return new DefaultKafkaConsumerFactory<>(props, new StringDeserializer(), safeDeserializer);
     }
 
     /**
@@ -145,7 +151,16 @@ public class KafkaConfig {
         return props;
     }
 
+    /**
+     * Builds the shared error handler. Poison-pill records that cannot be deserialized
+     * (for example healing feedback events published to the shared metrics topic) are
+     * skipped instead of blocking the partition indefinitely.
+     *
+     * @return the configured error handler
+     */
     private CommonErrorHandler errorHandler() {
-        return new DefaultErrorHandler(new FixedBackOff(backOffMs, maxRetries));
+        DefaultErrorHandler handler = new DefaultErrorHandler(new FixedBackOff(backOffMs, maxRetries));
+        handler.addNotRetryableExceptions(DeserializationException.class, IllegalArgumentException.class);
+        return handler;
     }
 }

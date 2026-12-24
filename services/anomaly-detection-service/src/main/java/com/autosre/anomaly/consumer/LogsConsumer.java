@@ -12,6 +12,7 @@ import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
@@ -52,6 +53,7 @@ public class LogsConsumer {
      *
      * @param alertProducer the producer used to publish alerts
      */
+    @Autowired
     public LogsConsumer(AlertProducer alertProducer) {
         this(alertProducer, Clock.systemUTC());
     }

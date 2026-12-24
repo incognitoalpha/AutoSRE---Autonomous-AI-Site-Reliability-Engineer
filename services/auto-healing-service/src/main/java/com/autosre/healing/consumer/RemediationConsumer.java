@@ -100,7 +100,7 @@ public class RemediationConsumer {
         }
 
         String planId = action.planId() != null ? action.planId() : "unknown";
-        LOG.info("Processing planId={}, actionType={}, confidenceScore={}",
+        LOG.info("Processing planId={}, approvalTier={}, confidenceScore={}",
                 planId, action.approvalTier(), action.confidenceScore());
 
         List<RemediationAction.Action> actions = action.actions();
@@ -147,6 +147,7 @@ public class RemediationConsumer {
             if (outcome == null) {
                 throw new IllegalStateException("Executor returned null outcome for " + actionType);
             }
+            outcome = ensurePlanId(outcome, planId);
             safeAudit(
                     planId,
                     actionType,
@@ -170,6 +171,29 @@ public class RemediationConsumer {
             safeAudit(planId, actionType, target, "ERROR", 0, e.getMessage());
             publishFeedback(outcome);
         }
+    }
+
+    /**
+     * Ensures the outcome event carries the remediation plan identifier from
+     * the consumed message. Executors fall back to an {@code unknown} plan ID
+     * when the action parameters do not include one, which would break
+     * correlation of the feedback loop metric with the original plan.
+     */
+    private static HealingOutcomeEvent ensurePlanId(HealingOutcomeEvent outcome, String planId) {
+        if (planId == null || planId.isBlank() || planId.equals(outcome.planId())) {
+            return outcome;
+        }
+        return new HealingOutcomeEvent(
+                planId,
+                outcome.actionType(),
+                outcome.target(),
+                outcome.success(),
+                outcome.preMetricValue(),
+                outcome.postMetricValue(),
+                outcome.executedAt(),
+                outcome.durationMs(),
+                outcome.errorMessage()
+        );
     }
 
     private void safeAudit(String planId, String actionType, String target,

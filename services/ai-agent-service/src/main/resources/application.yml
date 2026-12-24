@@ -32,6 +32,7 @@ server:
 langchain4j:
   anthropic:
     api-key: ${ANTHROPIC_API_KEY:}
+    base-url: ${ANTHROPIC_BASE_URL:}
     model: claude-sonnet-4-20250514
     max-tokens: 4096
     temperature: 0.1

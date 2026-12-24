@@ -9,6 +9,7 @@ import com.autosre.recommendation.scoring.RiskLevelClassifier;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
@@ -35,9 +36,9 @@ public class RemediationPlanConsumer {
     public RemediationPlanConsumer(
             ConfidenceScoringService scoringService,
             RiskLevelClassifier riskClassifier,
-            ApprovalGate autoGate,
-            ApprovalGate asyncGate,
-            ApprovalGate syncGate,
+            @Qualifier("autoApprovalGate") ApprovalGate autoGate,
+            @Qualifier("asyncApprovalGate") ApprovalGate asyncGate,
+            @Qualifier("syncApprovalGate") ApprovalGate syncGate,
             ObjectMapper objectMapper) {
         this.scoringService = scoringService;
         this.riskClassifier = riskClassifier;

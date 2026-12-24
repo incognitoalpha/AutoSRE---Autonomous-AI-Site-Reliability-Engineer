@@ -44,26 +44,35 @@ public class KubernetesConfig {
     public KubernetesClient kubernetesClient() {
         LOG.info("Initializing Kubernetes client: inCluster={}, namespace={}", inCluster, namespace);
 
-        ConfigBuilder builder = new ConfigBuilder();
+        Config config;
+        if (!inCluster && masterUrl.isBlank() && token.isBlank() && caCertPath.isBlank()) {
+            LOG.info("Running in local mode - loading kubeconfig from environment/default location");
+            config = Config.autoConfigure(null);
+            ConfigBuilder override = new ConfigBuilder(config)
+                    .withNamespace(namespace)
+                    .withRequestTimeout(30_000)
+                    .withConnectionTimeout(10_000);
+            config = override.build();
+        } else {
+            ConfigBuilder builder = new ConfigBuilder();
+            if (!inCluster) {
+                builder.withMasterUrl(masterUrl.isEmpty() ? "http://localhost:8443" : masterUrl);
+                LOG.info("Running in local mode - connecting to: {}", masterUrl);
+            }
+            if (!caCertPath.isEmpty()) {
+                builder.withCaCertFile(caCertPath);
+            }
+            if (!token.isEmpty()) {
+                builder.withOauthToken(token);
+            }
 
-        if (!inCluster) {
-            builder.withMasterUrl(masterUrl.isEmpty() ? "http://localhost:8443" : masterUrl);
-            LOG.info("Running in local mode - connecting to: {}", masterUrl);
+            builder.withNamespace(namespace);
+            builder.withRequestTimeout(30_000);
+            builder.withConnectionTimeout(10_000);
+            config = builder.build();
         }
-
-        if (!caCertPath.isEmpty()) {
-            builder.withCaCertFile(caCertPath);
-        }
-
-        if (!token.isEmpty()) {
-            builder.withOauthToken(token);
-        }
-
-        builder.withNamespace(namespace);
-        builder.withRequestTimeout(30_000);
-        builder.withConnectionTimeout(10_000);
-
-        Config config = builder.build();
+        LOG.info("Kubernetes client configured: masterUrl={}, namespace={}",
+                config.getMasterUrl(), config.getNamespace());
         return new DefaultKubernetesClient(config);
     }
 }
