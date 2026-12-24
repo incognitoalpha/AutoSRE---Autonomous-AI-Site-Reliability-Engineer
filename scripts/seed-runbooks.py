@@ -1,17 +1,29 @@
 #!/usr/bin/env python3
 """
 Seed runbooks into pgvector for RAG-based root cause analysis.
-Reads markdown files from src/main/resources/runbooks/,
-chunks them by heading, embeds using Anthropic API,
-and stores in PostgreSQL with pgvector extension.
+
+Reads markdown files from src/main/resources/runbooks/, chunks them by heading,
+embeds them using an OpenAI-compatible embeddings API when a key is configured,
+or a deterministic local hashing embedding model otherwise, and stores them in
+PostgreSQL with the pgvector extension.
+
+Supported environment variables:
+  AUTOSRE_DB_HOST / AUTOSRE_DB_PORT / AUTOSRE_DB_NAME / AUTOSRE_DB_USER / AUTOSRE_DB_PASSWORD
+  EMBEDDING_PROVIDER=auto|openai|local
+  EMBEDDING_API_KEY, EMBEDDING_MODEL (default text-embedding-3-small),
+  EMBEDDING_BASE_URL, EMBEDDING_DIMENSIONS (default 1536)
+  OPENAI_API_KEY, ANTHROPIC_API_KEY, GROQ_API_KEY
 """
 
-import os
-import sys
 import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.request
+from typing import Callable, List, Optional
+
 import psycopg2
-from typing import List, Optional
-from anthropic import Anthropic
 
 # Configuration from environment
 DB_HOST = os.getenv("AUTOSRE_DB_HOST", "localhost")
@@ -19,32 +31,129 @@ DB_PORT = os.getenv("AUTOSRE_DB_PORT", "5432")
 DB_NAME = os.getenv("AUTOSRE_DB_NAME", "autosre")
 DB_USER = os.getenv("AUTOSRE_DB_USER", "postgres")
 DB_PASSWORD = os.getenv("AUTOSRE_DB_PASSWORD", "postgres")
-ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 
-ANTHROPIC_MODEL = "claude-sonnet-4-20250514"
+EMBEDDING_PROVIDER = os.getenv("EMBEDDING_PROVIDER", "auto").strip().lower()
+EMBEDDING_API_KEY = os.getenv("EMBEDDING_API_KEY", "").strip()
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "text-embedding-3-small").strip()
+EMBEDDING_BASE_URL = os.getenv("EMBEDDING_BASE_URL", "").strip().rstrip("/")
+EMBEDDING_DIMENSIONS = int(os.getenv("EMBEDDING_DIMENSIONS", "1536"))
+
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "").strip()
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
+
+DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
 CHUNK_SIZE = 1000  # Characters per chunk
 CHUNK_OVERLAP = 100
 
-
-def get_anthropic_client() -> Optional[Anthropic]:
-    """Initialize Anthropic client."""
-    if not ANTHROPIC_API_KEY:
-        print("WARNING: ANTHROPIC_API_KEY not set, using mock embeddings")
-        return None
-    return Anthropic(api_key=ANTHROPIC_API_KEY)
+TOKEN_PATTERN = re.compile(r"[a-z0-9]+")
+FNV_OFFSET_BASIS = 0x811C9DC5
+FNV_PRIME = 0x01000193
 
 
-def embed_text(client: Optional[Anthropic], text: str) -> List[float]:
-    """Generate embedding for text using Anthropic."""
-    if client is None:
-        # Mock embedding for testing
-        return [0.0] * 1536
+def has_text(value: Optional[str]) -> bool:
+    """Return True when value contains non-whitespace text."""
+    return bool(value and value.strip())
 
-    response = client.embeddings.create(
-        model="claude-embedding-3-haiku-20241107",
-        input=text
+
+def first_non_blank(*values: str) -> str:
+    """Return the first non-blank value, or an empty string."""
+    for value in values:
+        if has_text(value):
+            return value.strip()
+    return ""
+
+
+def embed_text_local(text: str, dimensions: int = EMBEDDING_DIMENSIONS) -> List[float]:
+    """Generate a deterministic local hashing embedding matching the Java model."""
+    vector = [0.0] * dimensions
+    if not has_text(text):
+        return vector
+
+    for token in TOKEN_PATTERN.findall(text.lower()):
+        hash_value = FNV_OFFSET_BASIS
+        for byte in token.encode("utf-8"):
+            hash_value ^= byte
+            hash_value = (hash_value * FNV_PRIME) & 0xFFFFFFFF
+        index = hash_value % dimensions
+        sign = 1.0 if ((hash_value >> 16) & 1) == 0 else -1.0
+        vector[index] += sign
+
+    norm = sum(value * value for value in vector) ** 0.5
+    if norm > 0:
+        vector = [value / norm for value in vector]
+    return vector
+
+
+def embed_text_openai(text: str) -> List[float]:
+    """Call an OpenAI-compatible /embeddings endpoint and return the vector."""
+    api_key = first_non_blank(
+        EMBEDDING_API_KEY,
+        OPENAI_API_KEY,
+        ANTHROPIC_API_KEY if EMBEDDING_BASE_URL else "",
+        GROQ_API_KEY if EMBEDDING_BASE_URL else "",
     )
-    return response.embedding
+    if not api_key and not EMBEDDING_BASE_URL:
+        raise RuntimeError(
+            "OpenAI-compatible embeddings require OPENAI_API_KEY or EMBEDDING_API_KEY "
+            "(or set EMBEDDING_PROVIDER=local)."
+        )
+
+    base_url = EMBEDDING_BASE_URL or DEFAULT_OPENAI_BASE_URL
+    url = base_url + "/embeddings"
+    payload = json.dumps({"model": EMBEDDING_MODEL, "input": text}).encode("utf-8")
+    request = urllib.request.Request(
+        url,
+        data=payload,
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + (api_key or "local"),
+        },
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            data = json.loads(response.read().decode("utf-8"))
+    except (urllib.error.URLError, urllib.error.HTTPError, ValueError) as exc:
+        raise RuntimeError(f"Embedding request failed: {exc}") from exc
+
+    try:
+        return [float(value) for value in data["data"][0]["embedding"]]
+    except (KeyError, IndexError, TypeError, ValueError) as exc:
+        raise RuntimeError("Embedding response did not contain a vector") from exc
+
+
+def resolve_embedding_function() -> Callable[[str], List[float]]:
+    """Select the embedding provider from environment configuration."""
+    provider = EMBEDDING_PROVIDER
+    if provider in ("local", "hash"):
+        print(f"Embeddings: provider=local dimensions={EMBEDDING_DIMENSIONS}")
+        return lambda text: embed_text_local(text)
+    if provider in ("openai", "openai-compatible"):
+        if not first_non_blank(EMBEDDING_API_KEY, OPENAI_API_KEY) and not EMBEDDING_BASE_URL:
+            raise RuntimeError(
+                "EMBEDDING_PROVIDER=openai requires OPENAI_API_KEY or EMBEDDING_API_KEY "
+                "(or set EMBEDDING_PROVIDER=local)."
+            )
+        print(f"Embeddings: provider=openai model={EMBEDDING_MODEL}")
+        return embed_text_openai
+    if provider != "auto":
+        raise RuntimeError(
+            f"Unsupported EMBEDDING_PROVIDER '{EMBEDDING_PROVIDER}'. "
+            "Supported values: auto, openai, local"
+        )
+
+    if has_text(EMBEDDING_API_KEY) or has_text(OPENAI_API_KEY) or has_text(EMBEDDING_BASE_URL):
+        print(f"Embeddings: provider=openai model={EMBEDDING_MODEL}")
+        return embed_text_openai
+    print(f"Embeddings: provider=local dimensions={EMBEDDING_DIMENSIONS}")
+    return lambda text: embed_text_local(text)
+
+
+def to_vector_literal(vector: List[float]) -> str:
+    """Format a Python float list as a pgvector literal."""
+    return "[" + ",".join(f"{float(value):.8f}" for value in vector) + "]"
 
 
 def chunk_markdown(content: str) -> List[str]:
@@ -105,6 +214,10 @@ def create_table(conn):
         )
     """)
     cursor.execute("""
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_runbook_chunks_unique
+        ON runbook_chunks (runbook_name, chunk_index)
+    """)
+    cursor.execute("""
         CREATE INDEX IF NOT EXISTS idx_runbook_chunks_embedding
         ON runbook_chunks USING ivfflat (embedding vector_cosine_ops)
         WITH (lists = 100)
@@ -114,20 +227,22 @@ def create_table(conn):
 
 
 def store_chunk(conn, runbook_name: str, chunk_index: int, content: str, embedding: List[float]):
-    """Store a chunk with its embedding."""
+    """Store or update a runbook chunk with its embedding."""
     cursor = conn.cursor()
     cursor.execute("""
         INSERT INTO runbook_chunks (runbook_name, chunk_index, content, embedding)
-        VALUES (%s, %s, %s, %s)
-        ON CONFLICT DO NOTHING
-    """, (runbook_name, chunk_index, content, embedding))
+        VALUES (%s, %s, %s, %s::vector)
+        ON CONFLICT (runbook_name, chunk_index) DO UPDATE
+        SET content = EXCLUDED.content,
+            embedding = EXCLUDED.embedding
+    """, (runbook_name, chunk_index, content, to_vector_literal(embedding)))
     conn.commit()
     cursor.close()
 
 
 def seed_runbooks(base_path: str):
     """Seed all runbooks into the database."""
-    client = get_anthropic_client()
+    embed = resolve_embedding_function()
     conn = init_database()
     create_table(conn)
 
@@ -145,7 +260,7 @@ def seed_runbooks(base_path: str):
         print(f"  Created {len(chunks)} chunks")
 
         for i, chunk in enumerate(chunks):
-            embedding = embed_text(client, chunk)
+            embedding = embed(chunk)
             store_chunk(conn, runbook_name, i, chunk, embedding)
             print(f"  Stored chunk {i+1}/{len(chunks)}")
 

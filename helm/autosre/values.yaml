@@ -82,7 +82,10 @@ services:
     metrics:
       enabled: true
     env:
-      ANTHROPIC_API_KEY: ""  # Set via secret
+      LLM_PROVIDER: "auto"  # auto | anthropic | openai | groq
+      ANTHROPIC_API_KEY: ""  # Set via secret autosre-secrets key anthropic-api-key
+      OPENAI_API_KEY: ""  # Set via secret autosre-secrets key openai-api-key
+      GROQ_API_KEY: ""  # Set via secret autosre-secrets key groq-api-key
       AUTOSRE_DB_HOST: "{{ .Values.config.autosre.db.host }}"
       AUTOSRE_DB_PORT: "{{ .Values.config.autosre.db.port }}"
       AUTOSRE_DB_NAME: "{{ .Values.config.autosre.db.name }}"

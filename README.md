@@ -131,8 +131,42 @@ chmod +x scripts/simulate-incident.sh
 | `AUTOSRE_DB_NAME` | `autosre` | PostgreSQL database |
 | `AUTOSRE_DB_USER` | `postgres` | PostgreSQL user |
 | `AUTOSRE_DB_PASSWORD` | `postgres` | PostgreSQL password |
-| `ANTHROPIC_API_KEY` | (empty) | Anthropic API key for LLM |
+| `LLM_PROVIDER` | `auto` | Chat provider: `auto`, `anthropic`, `openai`, or `groq` |
+| `ANTHROPIC_API_KEY` | (empty) | Anthropic Claude API key |
+| `ANTHROPIC_MODEL` | `claude-sonnet-4-20250514` | Anthropic model name |
+| `OPENAI_API_KEY` | (empty) | OpenAI API key (used for chat and embeddings) |
+| `OPENAI_MODEL` | `gpt-4o-mini` | OpenAI chat model name |
+| `OPENAI_BASE_URL` | (empty) | Optional OpenAI-compatible base URL override |
+| `GROQ_API_KEY` | (empty) | Groq API key |
+| `GROQ_MODEL` | `llama-3.3-70b-versatile` | Groq chat model name |
+| `GROQ_BASE_URL` | `https://api.groq.com/openai/v1` | Groq OpenAI-compatible base URL |
+| `EMBEDDING_PROVIDER` | `auto` | Embedding provider: `auto`, `openai`, or `local` |
+| `EMBEDDING_API_KEY` | (empty) | Optional dedicated OpenAI-compatible embeddings key |
+| `EMBEDDING_MODEL` | `text-embedding-3-small` | OpenAI-compatible embedding model |
+| `EMBEDDING_BASE_URL` | (empty) | Optional OpenAI-compatible embeddings base URL |
+| `EMBEDDING_DIMENSIONS` | `1536` | Dimensions for local fallback embeddings |
 | `AUTOSRE_K8S_IN_CLUSTER` | `true` | Use in-cluster k8s config |
+
+## LLM Providers
+
+The AI agent works with **any one** of the supported provider keys. Set one of
+`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or `GROQ_API_KEY` and start the service.
+In `auto` mode (`LLM_PROVIDER=auto`) the first configured key wins in the order
+Anthropic → OpenAI → Groq. Set `LLM_PROVIDER` explicitly to override that when
+multiple keys are present.
+
+| Provider | Key | Chat model default | Embeddings behavior |
+|----------|-----|--------------------|---------------------|
+| Anthropic | `ANTHROPIC_API_KEY` | `claude-sonnet-4-20250514` | Local deterministic 1536-d fallback unless `OPENAI_API_KEY`/`EMBEDDING_API_KEY` is also set |
+| OpenAI | `OPENAI_API_KEY` | `gpt-4o-mini` | Uses the same key with `text-embedding-3-small` |
+| Groq | `GROQ_API_KEY` | `llama-3.3-70b-versatile` | Local deterministic 1536-d fallback unless `OPENAI_API_KEY`/`EMBEDDING_API_KEY` is also set |
+
+Groq is accessed through its OpenAI-compatible API. Model names and base URLs
+for all providers are configurable with the environment variables above. For
+offline or mock-provider runs, set `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL`,
+`GROQ_BASE_URL`, or `EMBEDDING_BASE_URL` as needed; when only an Anthropic or
+Groq key is set, embeddings automatically use the built-in local hashing model
+so no second key is required.
 
 ## API Endpoints
 

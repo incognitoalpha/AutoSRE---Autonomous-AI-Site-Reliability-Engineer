@@ -1,5 +1,25 @@
 # AutoSRE Session Log
 
+## Session — 2026-12-24 (Multi-Provider LLM Support: Anthropic, OpenAI, Groq)
+
+### Completed
+- Extended `LangChainConfig` so any one of `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or `GROQ_API_KEY` is sufficient to run the AI agent.
+  - `LLM_PROVIDER=auto|anthropic|openai|groq` (default `auto`: Anthropic → OpenAI → Groq precedence when multiple keys exist).
+  - OpenAI and Groq use `OpenAiChatModel` against their OpenAI-compatible chat endpoints with configurable models and base URLs.
+  - Per-provider model, temperature, max-token, and base URL overrides via environment variables/application.yml.
+- Embedding provider support:
+  - OpenAI-compatible embeddings automatically used when `OPENAI_API_KEY`, `EMBEDDING_API_KEY`, or `EMBEDDING_BASE_URL` is configured.
+  - Added `LocalHashingEmbeddingModel` (deterministic 1536-d FNV-1a token hashing, L2-normalized) as the fallback so Anthropic-only or Groq-only deployments work without a second key; selectable via `EMBEDDING_PROVIDER=local`.
+- Updated `scripts/seed-runbooks.py` to support OpenAI-compatible embeddings or the matching local hash fallback, with idempotent upserts and pgvector literal binding.
+- Updated Helm chart secret refs/env placeholders and README provider/env documentation; updated PRD Section 3 provider rows.
+- Added provider-selection, OpenAI/Groq HTTP routing, embedding fallback, and Spring property-binding tests (`LangChainConfigTest`, `LocalHashingEmbeddingModelTest`).
+
+### Build Status
+✅ `./gradlew build --console=plain` — BUILD SUCCESSFUL
+✅ Tests: 74 suites, 334 tests, 0 failures/errors/skips
+✅ Checkstyle: 0 violations
+✅ `python -m py_compile scripts/seed-runbooks.py` — OK
+
 ## Session — 2026-12-24 (Live Verification Gates and Runtime Hardening)
 
 ### Completed

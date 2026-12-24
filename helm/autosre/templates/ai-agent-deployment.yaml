@@ -44,11 +44,26 @@ spec:
               value: {{ .Values.config.autosre.db.name }}
             - name: AUTOSRE_DB_USER
               value: {{ .Values.config.autosre.db.username }}
+            - name: LLM_PROVIDER
+              value: "auto"
             - name: ANTHROPIC_API_KEY
               valueFrom:
                 secretKeyRef:
                   name: autosre-secrets
                   key: anthropic-api-key
+                  optional: true
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: autosre-secrets
+                  key: openai-api-key
+                  optional: true
+            - name: GROQ_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: autosre-secrets
+                  key: groq-api-key
+                  optional: true
           resources:
             requests:
               cpu: {{ $svc.resources.requests.cpu | default "100m" }}

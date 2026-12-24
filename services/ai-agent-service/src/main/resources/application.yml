@@ -29,17 +29,35 @@ server:
   port: ${SERVER_PORT:8082}
 
 # LangChain4j configuration
+# Set any one of ANTHROPIC_API_KEY, OPENAI_API_KEY, or GROQ_API_KEY.
+# When multiple keys are present, LLM_PROVIDER selects the chat provider
+# (auto defaults to anthropic -> openai -> groq precedence).
 langchain4j:
+  provider: ${LLM_PROVIDER:auto}
   anthropic:
     api-key: ${ANTHROPIC_API_KEY:}
     base-url: ${ANTHROPIC_BASE_URL:}
-    model: claude-sonnet-4-20250514
-    max-tokens: 4096
-    temperature: 0.1
+    model: ${ANTHROPIC_MODEL:claude-sonnet-4-20250514}
+    max-tokens: ${ANTHROPIC_MAX_TOKENS:4096}
+    temperature: ${ANTHROPIC_TEMPERATURE:0.1}
+  openai:
+    api-key: ${OPENAI_API_KEY:}
+    base-url: ${OPENAI_BASE_URL:}
+    model: ${OPENAI_MODEL:gpt-4o-mini}
+    max-tokens: ${OPENAI_MAX_TOKENS:4096}
+    temperature: ${OPENAI_TEMPERATURE:0.1}
+  groq:
+    api-key: ${GROQ_API_KEY:}
+    base-url: ${GROQ_BASE_URL:https://api.groq.com/openai/v1}
+    model: ${GROQ_MODEL:llama-3.3-70b-versatile}
+    max-tokens: ${GROQ_MAX_TOKENS:4096}
+    temperature: ${GROQ_TEMPERATURE:0.1}
   embedding:
-    api-key: ${EMBEDDING_API_KEY:${OPENAI_API_KEY:}}
+    provider: ${EMBEDDING_PROVIDER:auto}
+    api-key: ${EMBEDDING_API_KEY:}
     model: ${EMBEDDING_MODEL:text-embedding-3-small}
     base-url: ${EMBEDDING_BASE_URL:}
+    dimensions: ${EMBEDDING_DIMENSIONS:1536}
 
 autosre:
   kafka:
