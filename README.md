@@ -138,7 +138,7 @@ chmod +x scripts/simulate-incident.sh
 | `OPENAI_MODEL` | `gpt-4o-mini` | OpenAI chat model name |
 | `OPENAI_BASE_URL` | (empty) | Optional OpenAI-compatible base URL override |
 | `GROQ_API_KEY` | (empty) | Groq API key |
-| `GROQ_MODEL` | `llama-3.3-70b-versatile` | Groq chat model name |
+| `GROQ_MODEL` | `openai/gpt-oss-120b` | Groq chat model name |
 | `GROQ_BASE_URL` | `https://api.groq.com/openai/v1` | Groq OpenAI-compatible base URL |
 | `EMBEDDING_PROVIDER` | `auto` | Embedding provider: `auto`, `openai`, or `local` |
 | `EMBEDDING_API_KEY` | (empty) | Optional dedicated OpenAI-compatible embeddings key |
@@ -159,7 +159,7 @@ multiple keys are present.
 |----------|-----|--------------------|---------------------|
 | Anthropic | `ANTHROPIC_API_KEY` | `claude-sonnet-4-20250514` | Local deterministic 1536-d fallback unless `OPENAI_API_KEY`/`EMBEDDING_API_KEY` is also set |
 | OpenAI | `OPENAI_API_KEY` | `gpt-4o-mini` | Uses the same key with `text-embedding-3-small` |
-| Groq | `GROQ_API_KEY` | `llama-3.3-70b-versatile` | Local deterministic 1536-d fallback unless `OPENAI_API_KEY`/`EMBEDDING_API_KEY` is also set |
+| Groq | `GROQ_API_KEY` | `openai/gpt-oss-120b` | Local deterministic 1536-d fallback unless `OPENAI_API_KEY`/`EMBEDDING_API_KEY` is also set |
 
 Groq is accessed through its OpenAI-compatible API. Model names and base URLs
 for all providers are configurable with the environment variables above. For

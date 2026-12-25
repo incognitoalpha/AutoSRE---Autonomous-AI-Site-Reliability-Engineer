@@ -36,7 +36,7 @@ public class LangChainConfig {
     private static final String EMBEDDING_LOCAL = "local";
     private static final String DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-20250514";
     private static final String DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
-    private static final String DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile";
+    private static final String DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b";
     private static final String DEFAULT_GROQ_BASE_URL = "https://api.groq.com/openai/v1";
     private static final String DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small";
     private static final int DEFAULT_MAX_TOKENS = 4096;
@@ -78,7 +78,7 @@ public class LangChainConfig {
     @Value("${langchain4j.groq.api-key:}")
     private String groqApiKey = "";
 
-    @Value("${langchain4j.groq.model:llama-3.3-70b-versatile}")
+    @Value("${langchain4j.groq.model:openai/gpt-oss-120b}")
     private String groqModelName = DEFAULT_GROQ_MODEL;
 
     @Value("${langchain4j.groq.max-tokens:4096}")

@@ -6,6 +6,7 @@
 - Extended `LangChainConfig` so any one of `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or `GROQ_API_KEY` is sufficient to run the AI agent.
   - `LLM_PROVIDER=auto|anthropic|openai|groq` (default `auto`: Anthropic → OpenAI → Groq precedence when multiple keys exist).
   - OpenAI and Groq use `OpenAiChatModel` against their OpenAI-compatible chat endpoints with configurable models and base URLs.
+  - Default Groq model is `openai/gpt-oss-120b`; a live Groq smoke test confirmed chat completions succeed with this model while `llama-3.3-70b-versatile` returned `model_not_found` for the tested key. Anthropic-only/Groq-only local 1536-d embedding fallback also verified in that run.
   - Per-provider model, temperature, max-token, and base URL overrides via environment variables/application.yml.
 - Embedding provider support:
   - OpenAI-compatible embeddings automatically used when `OPENAI_API_KEY`, `EMBEDDING_API_KEY`, or `EMBEDDING_BASE_URL` is configured.

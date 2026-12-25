@@ -299,7 +299,7 @@ autosre/
 | Messaging | Apache Kafka | 3.7.x |
 | Kafka Client | Spring Kafka | 3.2.x |
 | AI Orchestration | LangChain4j | 0.32.0 |
-| LLM Provider | Anthropic Claude / OpenAI / Groq (OpenAI-compatible) | Anthropic `claude-sonnet-4-20250514`, OpenAI `gpt-4o-mini`, Groq `llama-3.3-70b-versatile` (selectable via `LLM_PROVIDER`/auto-detected from keys) |
+| LLM Provider | Anthropic Claude / OpenAI / Groq (OpenAI-compatible) | Anthropic `claude-sonnet-4-20250514`, OpenAI `gpt-4o-mini`, Groq `openai/gpt-oss-120b` (selectable via `LLM_PROVIDER`/auto-detected from keys) |
 | Embeddings | OpenAI-compatible embeddings API / local deterministic hashing fallback | `text-embedding-3-small` when `OPENAI_API_KEY`/`EMBEDDING_API_KEY` is set; 1536-d local fallback for single Anthropic/Groq-key setups |
 | Vector DB | PostgreSQL + pgvector | pgvector 0.7.x |
 | ORM | Spring Data JPA + Hibernate | (bundled with Boot 3.3) |

@@ -76,12 +76,12 @@ class LangChainConfigTest {
     @DisplayName("Should auto-select Groq when only GROQ_API_KEY is set")
     void autoSelectsGroqWhenOnlyGroqKeySet() {
         ReflectionTestUtils.setField(langChainConfig, "groqApiKey", "groq-test-key");
-        ReflectionTestUtils.setField(langChainConfig, "groqModelName", "llama-3.3-70b-versatile");
+        ReflectionTestUtils.setField(langChainConfig, "groqModelName", "openai/gpt-oss-120b");
 
         ChatLanguageModel model = langChainConfig.chatLanguageModel();
 
         assertThat(model).isInstanceOf(OpenAiChatModel.class);
-        assertThat(((OpenAiChatModel) model).modelName()).isEqualTo("llama-3.3-70b-versatile");
+        assertThat(((OpenAiChatModel) model).modelName()).isEqualTo("openai/gpt-oss-120b");
     }
 
     @Test
@@ -157,7 +157,7 @@ class LangChainConfigTest {
             EmbeddingModel embeddingModel = context.getBean(EmbeddingModel.class);
 
             assertThat(chatModel).isInstanceOf(OpenAiChatModel.class);
-            assertThat(((OpenAiChatModel) chatModel).modelName()).isEqualTo("llama-3.3-70b-versatile");
+            assertThat(((OpenAiChatModel) chatModel).modelName()).isEqualTo("openai/gpt-oss-120b");
             assertThat(embeddingModel).isInstanceOf(LocalHashingEmbeddingModel.class);
         }
     }
@@ -194,7 +194,7 @@ class LangChainConfigTest {
         startServer(capturedPath, capturedAuth, capturedBody, "groq-response");
 
         ReflectionTestUtils.setField(langChainConfig, "groqApiKey", "groq-live-key");
-        ReflectionTestUtils.setField(langChainConfig, "groqModelName", "llama-3.3-70b-versatile");
+        ReflectionTestUtils.setField(langChainConfig, "groqModelName", "openai/gpt-oss-120b");
         ReflectionTestUtils.setField(langChainConfig, "groqBaseUrl",
                 "http://127.0.0.1:" + httpServer.getAddress().getPort() + "/openai/v1/");
 
@@ -205,7 +205,7 @@ class LangChainConfigTest {
         String compactBody = capturedBody.get().replaceAll("\\s+", "");
         assertThat(capturedPath.get()).isEqualTo("/openai/v1/chat/completions");
         assertThat(capturedAuth.get()).isEqualTo("Bearer groq-live-key");
-        assertThat(compactBody).contains("\"model\":\"llama-3.3-70b-versatile\"");
+        assertThat(compactBody).contains("\"model\":\"openai/gpt-oss-120b\"");
     }
 
     @Test
