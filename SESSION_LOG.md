@@ -14,6 +14,7 @@
 - Updated `scripts/seed-runbooks.py` to support OpenAI-compatible embeddings or the matching local hash fallback, with idempotent upserts and pgvector literal binding.
 - Updated Helm chart secret refs/env placeholders and README provider/env documentation; updated PRD Section 3 provider rows.
 - Added provider-selection, OpenAI/Groq HTTP routing, embedding fallback, and Spring property-binding tests (`LangChainConfigTest`, `LocalHashingEmbeddingModelTest`).
+- Restarted the local `ai-agent-service` with the latest jar and a live `GROQ_API_KEY`; startup logs confirmed `provider=groq`, `model=openai/gpt-oss-120b`, the local 1536-d embedding fallback, and all `autosre.alerts.anomalies` partitions assigned. README updated with provider run examples and PowerShell guidance.
 
 ### Build Status
 ✅ `./gradlew build --console=plain` — BUILD SUCCESSFUL

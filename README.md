@@ -134,6 +134,7 @@ chmod +x scripts/simulate-incident.sh
 | `LLM_PROVIDER` | `auto` | Chat provider: `auto`, `anthropic`, `openai`, or `groq` |
 | `ANTHROPIC_API_KEY` | (empty) | Anthropic Claude API key |
 | `ANTHROPIC_MODEL` | `claude-sonnet-4-20250514` | Anthropic model name |
+| `ANTHROPIC_BASE_URL` | (empty) | Optional Anthropic-compatible base URL override |
 | `OPENAI_API_KEY` | (empty) | OpenAI API key (used for chat and embeddings) |
 | `OPENAI_MODEL` | `gpt-4o-mini` | OpenAI chat model name |
 | `OPENAI_BASE_URL` | (empty) | Optional OpenAI-compatible base URL override |
@@ -167,6 +168,37 @@ offline or mock-provider runs, set `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL`,
 `GROQ_BASE_URL`, or `EMBEDDING_BASE_URL` as needed; when only an Anthropic or
 Groq key is set, embeddings automatically use the built-in local hashing model
 so no second key is required.
+
+### Run the AI Agent with a provider key
+
+Start the built service with **any one** of the keys and restart it after
+changing environment variables:
+
+```bash
+# Groq (live-tested with openai/gpt-oss-120b; uses local 1536-d embeddings)
+LLM_PROVIDER=groq \
+GROQ_API_KEY=gsk_... \
+POSTGRES_PASSWORD=autosre123 \
+java -jar services/ai-agent-service/build/libs/ai-agent-service.jar
+
+# OpenAI (chat + OpenAI embeddings)
+LLM_PROVIDER=openai \
+OPENAI_API_KEY=sk-... \
+POSTGRES_PASSWORD=autosre123 \
+java -jar services/ai-agent-service/build/libs/ai-agent-service.jar
+
+# Anthropic (Claude chat; uses local 1536-d embeddings unless an embedding key is set)
+LLM_PROVIDER=anthropic \
+ANTHROPIC_API_KEY=sk-ant-... \
+POSTGRES_PASSWORD=autosre123 \
+java -jar services/ai-agent-service/build/libs/ai-agent-service.jar
+```
+
+On Windows PowerShell set the variables with `$env:NAME='value'` before running
+`java -jar`. The Groq default model (`openai/gpt-oss-120b`) has been verified
+against the live Groq API; if your Groq account exposes a different model, set
+`GROQ_MODEL` accordingly (for example `qwen/qwen3.8-27b` or
+`openai/gpt-oss-20b`).
 
 ## API Endpoints
 
